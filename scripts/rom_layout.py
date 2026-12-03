@@ -232,6 +232,20 @@ FALLBACK_FONT = 12
 # x 127, y = font_height - 2 = 7, for loop frames 0-29 with the brightness of table 0x40d3cf8
 # (one step per two frames; capture levels 0..15); the match number only at loop frame 0x40, when
 # the loop has stopped drawing its 64 bitmaps (GRAPHICS_END: the screen has no animation frame).
+_CALLS_CSV = os.path.join(ROOT, "assets", "rom_data", "deffs", "deff_calls.csv")
+
+
+def snd_ms(deff_id, nth, default):
+    """Time (ms) of the nth sound call of the deff's own run in the ROM (assets/rom_data/deffs/deff_calls.csv, tools/os_deff_calls.py:
+    the deff task run alone in Unicorn, ticks of 16.000 ms, the 2 start-up ticks removed). The text of the jackpot clips comes with that
+    sound call. `default` (the PinMAME-fitted value of before) only while the asset repository does not hold the file yet."""
+    if not os.path.exists(_CALLS_CSV):
+        return default
+    with open(_CALLS_CSV, encoding="utf-8") as f:
+        ticks = [int(r["tick"]) for r in csv.DictReader(f) if int(r["deff"]) == deff_id and r["call"] == "snd_play"]
+    return (ticks[nth] - 2) * 16 if len(ticks) > nth else default
+
+
 TICK_MS = 16.0       # ROM tick: the IO ISR 0x12070 (250 us) counts 0x40 interrupts per OS tick (assets/io/bus/timing_recompute.md); 15.41 was measured on emulator captures
 OVERRIDES = {38: {"MATCH": {"font": 37, "x": 127, "y": 7, "flags": 4, "source": "rom+capture",
                             "hide_after_frame": 30, "step_frames": 2,
@@ -245,10 +259,11 @@ OVERRIDES = {38: {"MATCH": {"font": 37, "x": 127, "y": 7, "flags": 4, "source": 
              # deffs 49, 87-89 (the other jackpot clips): the same, at DIM_AFTER_MS
              49: {"DISC MULTIBALL": {"show_after_ms": 1865}, "JACKPOT": {"show_after_ms": 1865},
                   "%,02lu": {"show_after_ms": 1865, "blink_ticks": 4, "blink_dark": True}},
-             87: {"JACKPOT": {"show_after_ms": 1235}, "%,02lu": {"show_after_ms": 1235, "blink_ticks": 4, "blink_dark": True}},
-             88: {"SUPER JACKPOT": {"show_after_ms": 1473}, "%,02lu": {"show_after_ms": 1473, "blink_ticks": 4, "blink_dark": True}},
-             89: {"DOUBLE": {"show_after_ms": 983}, "SUPER JACKPOT": {"show_after_ms": 983},
-                  "%,02lu": {"show_after_ms": 983, "blink_ticks": 4, "blink_dark": True}},
+             # (the text comes with the deff's second sound call: snd_ms)
+             87: {"JACKPOT": {"show_after_ms": snd_ms(87, 1, 1235)}, "%,02lu": {"show_after_ms": snd_ms(87, 1, 1235), "blink_ticks": 4, "blink_dark": True}},
+             88: {"SUPER JACKPOT": {"show_after_ms": snd_ms(88, 1, 1473)}, "%,02lu": {"show_after_ms": snd_ms(88, 1, 1473), "blink_ticks": 4, "blink_dark": True}},
+             89: {"DOUBLE": {"show_after_ms": snd_ms(89, 1, 983)}, "SUPER JACKPOT": {"show_after_ms": snd_ms(89, 1, 983)},
+                  "%,02lu": {"show_after_ms": snd_ms(89, 1, 983), "blink_ticks": 4, "blink_dark": True}},
              # deffs 68, 69 (Quorra's jackpots): the clip plays bare, the text of the screen the capture shows comes at the last
              # sound call (timing.json), the points blinking like the other jackpots
              68: {"JACKPOT": {"show_after_ms": 1806}, "%,02lu": {"show_after_ms": 1806, "blink_ticks": 4}},

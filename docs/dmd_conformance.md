@@ -584,3 +584,7 @@ Read in the code of this repository; each item with what replaces it and its sta
 | Text positions and levels "matched on the capture" | `rom_layout.OVERRIDES` (deffs 38, 48, 49, 68, 69, 140 ...), `gen_media` LETTER_DEFFS y/x | the draw calls of `rom_data/deffs/code_draws.json` | open |
 | Font spacing and glyph offsets read off the captures | `gen_fonts.py` (bottom offsets, SPACING) | the ROM's font records (`rom_data/fonts.json`) | done: all 1635 glyphs and 44 spacings are in the records; `decode_all()` stops if one is missing, the capture rules are no longer used |
 | Decoded images | `rom_images_all.zip` | frames the code draws (`dmd_code`) | accepted exception (docs/rom_exceptions.md, ROM PR #7) |
+
+### Text timing of the jackpot clips from the code (2026-12-03)
+
+`rom_layout.snd_ms` reads `assets/rom_data/deffs/deff_calls.csv` (`tools/os_deff_calls.py`, each deff run alone in Unicorn, 16.000 ms ticks, sound / leff / tube / deff calls with their tick). Deffs 87, 88 and 89 now show their text at their second sound call (1248, 1488 and 1008 ms; the PinMAME captures had given 1235, 1473 and 983, kept only as the fallback while the asset file is missing). The others in `OVERRIDES` (`show_after_ms`: 48, 49, 68, 69, 73, 97, 111, 142, 143) wait for the `--text` pass of the same tool (tick of each text_draw_msg), still running.
