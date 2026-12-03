@@ -5,6 +5,7 @@ Files that look like a ROM image or archive to `check_strict_rule.py` but are no
 - `docs/upstream_issues/repro/godot_pipeline_cache.zip`: Godot bug reproduction project, no ROM data. approved by Vincent 2026-12-03
 - `docs/upstream_issues/repro/godot_msdf_main_thread.zip`: Godot bug reproduction project, no ROM data. approved by Vincent 2026-12-03
 - `docs/upstream_issues/repro/godot_glyph_cache.zip`: Godot bug reproduction project, no ROM data. approved by Vincent 2026-12-03
+- `assets/mpf_package/media/rom_images_all.zip` (submodule): images decoded from the ROM, not a ROM image. approved by Vincent 2026-12-03
 
 ## Open point (Vincent, 2026-12-03)
 
