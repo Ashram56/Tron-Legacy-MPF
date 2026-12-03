@@ -41,6 +41,7 @@ Stern-SAM-Decryption) when you learn something any SAM game would need; update t
 | Coil times | the ROM's, generated into `game/config/rom/coil_times.yaml` from `assets/rom_data/io/coils.csv` |
 | User docs | [README](../../README.md), [requirements.md](../requirements.md), [hardware.md](../hardware.md) (P-ROC), [vpx.md](../vpx.md) (Visual Pinball X), [development.md](../development.md), [performance.md](../performance.md) |
 | Departures from the ROM | [rom_differences.md](../rom_differences.md): read before changing a rule; add every new departure there |
+| Rules test bench | [test_bench.md](../test_bench.md): `python scripts/bench.py` (player robot on a physical table, modes one by one, adjustments in play, random games); run it before and after a rules change |
 
 ## A, ROM extraction
 
@@ -68,6 +69,11 @@ coin door and in-game service (PR #17). Open:
 4. Ramp tube wiring on the IO board: documentation PR #16 is open; tubes stay off on the P-ROC until checked
    with a logic analyzer (docs/hardware.md).
 5. Real-machine checks only the owner can do: coil strengths on the P-ROC, tube sides, coin door input.
+6. From the test bench's review (2026-11-15, [test_bench.md](../test_bench.md) "Found by the bench"): adj 80 DISABLE DROP
+   TARGETS and adj 75 ABORT ANIMATIONS were built from the code on 2026-11-26 (tests/test_adj_75_80.py); adj 46 PLAYER COMPETITION acts only on a
+   refused START (tests/test_start_search.py) and the competition pages are hidden behind the country DIP (docs/dmd_conformance.md); what the ROM does on a GAME RESTART with
+   a ball in play is not traced. Five bugs it found are fixed there (tilt before a multiball's launches, fast plunge,
+   GAME RESTART with a ball in play, MATCH OFF, end-of-ball wait).
 
 ## D, VPX bridge
 
@@ -166,7 +172,7 @@ Built (in the fork Tron-Legacy-MPF-PuP, merged here 2026-10-10): Terry Red's "En
 DMD and topper windows, OST in place of the ROM music, GoZen (Linux, Windows, macOS: the platform's add-on; native_video removed 2026-10-28) player,
 Jetson hardware decoding: [docs/pup/README.md](../pup/README.md), [docs/jetson/README.md](../jetson/README.md),
 [docs/performance.md](../performance.md). The DMD window has the DMD with the light cycles round it or full size
-(320x80 mm, no light cycles): `[dmd] dmd_size`, service menu PUP DMD SIZE (2026-10-12). The service menu
+(320x80 mm, no light cycles): `[dmd] lightcycles`, service menu LIGHT CYCLES (2026-10-12; 2026-11-18: only two looks, DOT and HD Full with videos, light cycles an on/off over HD Full, `background` and `--dmd-cycles` removed). The service menu
 also shows on the backglass (2026-10-18: `game/pup/service_backglass.gd`, `game/tron/service_backglass.py`; the DMD
 keeps the ROM's screens), fading in and out over a median still of the backglass loop made by `gen_pup.py`;
 `[backglass] service_menu`. Remote topper on a Raspberry Pi (2026-10-19, Vincent: Pi 3 A+ first, Zero W to try;
@@ -182,4 +188,4 @@ a short numbered list. Small update zips of changed files only, never a full reb
 owner's language (Vincent sometimes writes in French). CI runs only on pushes to `main`: test locally before
 pushing a branch.
 
-Last updated 2026-10-27 (PIN2DMD output; earlier: PuP Pack merged in from the fork; DMD glow and size in the service menu; PuP video on Windows; agents and knowledge base moved to Stern-SAM-Decryption; this page keeps Tron's part).
+Last updated 2026-11-15 (rules test bench; earlier: PIN2DMD output; earlier: PuP Pack merged in from the fork; DMD glow and size in the service menu; PuP video on Windows; agents and knowledge base moved to Stern-SAM-Decryption; this page keeps Tron's part).
