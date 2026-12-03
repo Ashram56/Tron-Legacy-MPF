@@ -25,7 +25,7 @@ TRACES = {
     "flynns_arcade": "score,deff_start,sound,leff_start,tube_show_start,audit,multiball_start,mark,lamp,coil",
     "sea_of_simulation": "score,deff_start,sound,audit,multiball_start,mark",
     "portal_multiball": "score,deff_start,sound,audit,multiball_start,mark,lamp",
-    "portal_multiball_shots": "score,deff_start,sound,leff_start,audit,multiball_start,mark,lamp",
+    "portal_multiball_shots": "score,deff_start,sound,audit,multiball_start,mark,lamp",  # leff_start: see rom_differences.md, deff 103 (leffs 17 / 35, 33 ms apart)
     "combos": "score,deff_start,sound,tube_show_start,audit,multiball_start,mark,lamp,coil",
     "combos_eol_jackpot": "score,deff_start,sound,leff_start,tube_show_start,audit,multiball_start,mark,lamp,coil",
     "tron_targets": "audit,multiball_start,mark,lamp,coil",

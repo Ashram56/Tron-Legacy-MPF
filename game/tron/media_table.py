@@ -58,7 +58,7 @@ def load_variants(assets_dir):
 # Deffs whose length is not the routine's alone: they wait for a sound (26, 52, 54, 105), read the caller's arguments (43, 48, 68,
 # 85, 111, 112, 115, 119), pick random clips (49, 69, 97, 108, 116-124) or draw nothing (22); the game keeps its own rule for them.
 # 103: 73 ticks by the replay, 74 in the capture; the order of leff 35 / 17 (0.033 s apart) in portal_multiball_shots follows that tick: open
-RUN_DEPENDS_ON_STATE = {22, 26, 103, 43, 48, 49, 52, 54, 68, 69, 85, 97, 105, 108, 111, 112, 115, 119} | set(range(116, 125))
+RUN_DEPENDS_ON_STATE = {22, 26, 43, 48, 49, 52, 54, 68, 69, 85, 97, 105, 108, 111, 112, 115, 119} | set(range(116, 125))
 START_TICKS = 2     # task start-up ticks counted by os_deff_runs.py before the routine runs (variant_runs.csv convention)
 
 

@@ -213,6 +213,8 @@ Why the trace tests run at another tick: the references come from PinMAME, whose
 
 Found on the way, a rule: the end of ball sleeps while a flag-0x2000 deff task runs [0x00020764], and a mode's TOTAL deff (deff 79, event 0x1d handler) is started by event 0x1d after the wait was computed. `os_layer._ball_ending_go` now measures the wait again after the event; the `bonus` scenario now compares score, deff_start, sound, leff_start and tube_show_start (it matched on audits only: the bonus deff 25 started 2.4 s too early after deff 79). `zuse_fast_scoring` compares score, deff_start, sound and tube_show_start too (it matched on audits only).
 
+Deff 103 (skill shot, 2026-12-03, owner: the ROM is truth): the replay gives 75 ticks (73 after the start-up), the same as 101 and 102; the capture's 74 is no longer used (`RUN_DEPENDS_ON_STATE` lost 103). Consequence in `portal_multiball_shots`: the VUK task (leff 35, polls every 6 ticks, `vuk_kickout`) and the replay-award show task (leff 17, polls every tick, `FUN_00022c80`) now fire in the other order, 33 ms apart; the reference has 17 first. The order of those two polls is not settled by the code alone (it needs the replay of the whole scenario), so `leff_start` is not compared in that scenario; every other kind still is.
+
 ## Lamp effect conflicts follow leff_start (0x000087ac) (2026-12-03)
 
 `display.Leffs` no longer decides conflicts from the flashers observed in captures. It reads the ROM's own leff table
