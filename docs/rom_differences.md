@@ -212,3 +212,14 @@ The game used ticks measured on emulator captures (15.41, 15.8 and 16.26 ms). Th
 Why the trace tests run at another tick: the references come from PinMAME, whose play tick is 16.26 ms (not the ROM's 16.000; it is not even constant: the zuse_fast_scoring reference counts its 67-tick seconds at 16.4 ms), so a chain of tick-driven events drifts 1.6 % against them. `tron/tick.py` reads `TRON_TICK_S` (default 0.016); `tests/test_traces.py` runs each scenario at 0.01626 (`PACE` for the exceptions), so the traces measure the rules and not the emulator's clock. With it all 41 scenarios pass with their original tolerances and event kinds; the only kind left out is leff_start of zuse_fast_scoring (the reference restarts leff 125, the fast-scoring chase, 0.25 s after each hit's leff 129/119 ends; the game later: open). Deff 103 keeps its captured length (73 ticks by the replay, 74 captured; the order of leff 35 / 17, 0.033 s apart, in portal_multiball_shots follows that tick: open).
 
 Found on the way, a rule: the end of ball sleeps while a flag-0x2000 deff task runs [0x00020764], and a mode's TOTAL deff (deff 79, event 0x1d handler) is started by event 0x1d after the wait was computed. `os_layer._ball_ending_go` now measures the wait again after the event; the `bonus` scenario now compares score, deff_start, sound, leff_start and tube_show_start (it matched on audits only: the bonus deff 25 started 2.4 s too early after deff 79). `zuse_fast_scoring` compares score, deff_start, sound and tube_show_start too (it matched on audits only).
+
+## Lamp effect conflicts follow leff_start (0x000087ac) (2026-12-03)
+
+`display.Leffs` no longer decides conflicts from the flashers observed in captures. It reads the ROM's own leff table
+(`assets/rom_data/io/leff_table.csv`, record 0x040e23e4 + 12 x id: lamp group, coil group, flags, priority) and the lamp groups
+(`lamp_groups.json`), and applies the routine as written: a start is refused when a running leff shares a lamp or a coil with it and has
+a higher priority, or an equal one that flag 2 does not let be replaced; otherwise every overlapping running leff is stopped
+(`leff_stop`, caller 0x88cc in the reference traces) and the new task starts. A leff whose function is empty (class `empty_stub`, 35 of
+them, e.g. 112) ends at once and claims nothing. A leff that owns a lamp or coil group sets the rules-refresh flag when it ends
+(FUN_0000898c, 0x37294): one lamp-rule pass then starts, or logs a refused start of, every rule leff that is not running (leff 125 at
++12 ms and again when leff 120 ends, `zuse_fast_scoring`). `leff_start` is back in the kinds compared for that scenario.

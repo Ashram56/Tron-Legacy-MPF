@@ -635,16 +635,48 @@ class Leffs:
                 outputs = frozenset(row["flashers"].split()) if int(row["leff"]) not in UNCLAIMED else frozenset()
                 length = float(row["length_ms"]) / 1000 if row["loops"] == "0" and row["length_ms"] else None
                 self.info[int(row["leff"])] = (outputs, int(row["priority"] or 0), length)
+        self._load_rom_table()
+        self._refresh_due = False
         self.running = {}           # leff id -> end handle (or None)
         self.pending = []           # refused lamp-rule leffs, started when an effect ends
 
     def is_running(self, leff_id):
         return leff_id in self.running
 
+    def _load_rom_table(self):
+        """leff_start 0x87ac reads the record at 0x040e23e4 + 12 * id: lamp group (+0xa), coil group (+0xc), flags (+8), priority
+        (+0xe). assets/rom_data/io/leff_table.csv and lamp_groups.json hold them (code)."""
+        import json
+        self.stubs = set()          # leff functions that are empty in the ROM: their task ends at once (class empty_stub)
+        base = os.path.join(self.os.machine.machine_path, "..", "assets", "rom_data", "io")
+        with open(os.path.join(base, "lamp_groups.json"), encoding="utf-8") as f:
+            groups = {g["group"]: frozenset(g["lamps"]) for g in json.load(f)["groups"]}
+        self.rom = {}
+        with open(os.path.join(base, "leff_table.csv"), encoding="utf-8") as f:
+            for row in csv.DictReader(f):
+                lamps = groups.get(int(row["lamp_group"]), frozenset()) if row["lamp_group"] else frozenset()
+                coils = frozenset(row["coil_group_coils"].split()) if row["coil_group_coils"] else frozenset()
+                flags = int(row["flags_hex"], 16) if row["flags_hex"] else 0
+                self.rom[int(row["leff"])] = (lamps, coils, int(row["priority"] or 0), flags)
+                if row["class"] == "empty_stub":
+                    self.stubs.add(int(row["leff"]))
+
+    def _overlap(self, a, b):
+        ra, rb = self.rom.get(a), self.rom.get(b)
+        return bool(ra and rb and (ra[0] & rb[0] or ra[1] & rb[1]))
+
     def blocked(self, leff_id):
-        outputs, prio, _ = self.info.get(leff_id, (frozenset(), 0, None))
-        return any(other != leff_id and o_out & outputs and o_prio > prio
-                   for other in self.running for o_out, o_prio, _ in (self.info.get(other, (frozenset(), 0, None)),))
+        """ROM refusal (0x87ac): a running leff on the same lamp or coil group with a higher priority, or an equal one that
+        flag 2 does not let be replaced."""
+        new = self.rom.get(leff_id)
+        if not new:
+            return False
+        for other in self.running:
+            if other != leff_id and self._overlap(leff_id, other):
+                prio, flags = self.rom[other][2], self.rom[other][3]
+                if new[2] < prio or (new[2] == prio and not flags & 2):
+                    return True
+        return False
 
     def flasher_outranked(self, leff_id, flasher):
         """A running leff with a higher priority than `leff_id` uses `flasher` (lamp_effects.csv)."""
@@ -652,8 +684,14 @@ class Leffs:
         return any(other != leff_id and flasher in self.info.get(other, (frozenset(), 0, None))[0]
                    and self.info[other][1] > prio for other in self.running)
 
+    def outranked_running(self, leff_id):
+        """A start that is not refused stops (leff_stop) the running leffs it overlaps (flag 0x10 in 0x87ac)."""
+        return [other for other in self.running if other != leff_id and self._overlap(leff_id, other)]
+
     def start(self, leff_id, loop=False, lamp=None):
         """lamp: the lamp(s) a token effect draws (tron.lamps: the show's "(lamp)" token)."""
+        if leff_id in self.stubs:
+            return True
         if self.blocked(leff_id):
             if loop and leff_id not in self.pending:
                 self.pending.append(leff_id)
@@ -670,13 +708,25 @@ class Leffs:
     def _ended(self, leff_id):
         self.running.pop(leff_id, None)
         self.os.lamps.leff_end(leff_id)
-        self._retry()
+        self._retry(leff_id)
 
-    def _retry(self):
-        """Outputs were freed: the lamp rules run again and start a refused rule leff that can run now."""
-        if any(not self.blocked(p) for p in self.pending):
+    def _retry(self, ended=None):
+        """A leff task that owns a lamp or coil group ends: FUN_0000898c sets the rules-refresh flag (0x37294), the lamp rules run and
+        start (or are refused again, logged) every rule leff that is not running. Outputs were freed: the lamp rules run again and start a refused rule leff that can run now."""
+        rom = self.rom.get(ended)
+        if ended is not None and rom and not (rom[0] or rom[1]):
+            return
+        if self.pending and not self._refresh_due:
             from tron.os_layer import TICK
-            self.os.machine.clock.schedule_once(lambda: self.os.rules_refresh(leffs_only=True), TICK / 2)
+            clock = self.os.machine.clock
+            self._refresh_due = True        # one refresh flag (0x37294), however many leffs ended
+            queued = clock.get_time()
+
+            def refresh():
+                self._refresh_due = False
+                if self.os.rules_ran_at < queued and not self.os._refresh_pending:       # a full rules pass since then already started what could start
+                    self.os.rules_refresh(leffs_only=True)
+            clock.schedule_once(refresh, TICK / 2)
 
     def kill_all(self):
         """Every leff task killed with the other tasks (game start): no leff_stop is logged."""
@@ -688,7 +738,7 @@ class Leffs:
         self.os.lamps.leff_lamps_end()
 
     def retry_due(self, leff_id):
-        return leff_id in self.pending and not self.blocked(leff_id)
+        return leff_id in self.pending
 
     def stop(self, leff_id):
         if leff_id in self.pending:
@@ -699,4 +749,4 @@ class Leffs:
         if handle:
             self.os.machine.clock.unschedule(handle)
         self.os.lamps.leff_end(leff_id)
-        self._retry()
+        self._retry(leff_id)

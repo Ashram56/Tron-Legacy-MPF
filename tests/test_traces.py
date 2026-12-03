@@ -44,7 +44,7 @@ TRACES = {
     "clu_hurryup": "score,deff_start,sound,leff_start,tube_show_start,audit,multiball_start,mark",
     "gem_hurryup": "score,deff_start,sound,leff_start,tube_show_start,audit,multiball_start,mark,coil",
     # leff_start still differs: the reference restarts leff 125 (zfs chase) 0.25 s after each hit's leff 129/119 ends, the game later (open)
-    "zuse_fast_scoring": "score,deff_start,sound,tube_show_start,audit,multiball_start,mark",
+    "zuse_fast_scoring": "score,deff_start,sound,leff_start,tube_show_start,audit,multiball_start,mark",
     # the newer reference traces (assets/rom_data/states/traces); the sound kind differs by a 0.25 s ball-save timing
     "match_natural": "score,deff_start,sound,leff_start,tube_show_start,audit,multiball_start,mark",
     "match_win": "score,deff_start,sound,leff_start,tube_show_start,audit,multiball_start,mark",

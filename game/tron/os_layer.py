@@ -182,6 +182,7 @@ class TronOS(CustomCode):
         self._mb_balls = 0          # balls requested from the running multiball task (rom_balls_in_play)
         self.rules = []
         self._refresh_pending = False
+        self.rules_ran_at = -1.0
         self._score_pending = {}
         self.forced = {}             # name -> list of forced pick results (tests)
         # deff id -> function returning the values the deff's code reads from RAM each frame (timers,
@@ -411,6 +412,7 @@ class TronOS(CustomCode):
                     self.leff_start(rule[1], loop=True)
             return
         self._refresh_pending = False
+        self.rules_ran_at = self.machine.clock.get_time()
         if self.game and self.state & ST_TILT:
             return          # FUN_000196e4: a rule runs only when gf_state is 0 or matches its mode mask
         if self.display.task_running(0x97):
@@ -571,6 +573,11 @@ class TronOS(CustomCode):
         """Logged like the ROM's call; returns False when a higher-priority leff keeps the outputs.
         lamp: the lamp (number, light name or tag, or a list) a token effect draws (lamps.py)."""
         self.trace.log("leff_start", id=leff_id)
+        if not self.leffs.blocked(leff_id):
+            for victim in self.leffs.outranked_running(leff_id):      # 0x87ac: lower priority on the same lamps
+                self.leff_stop(victim)
+                if victim not in self.leffs.pending:
+                    self.leffs.pending.append(victim)                 # the rule that owns it starts it again
         if not self.leffs.start(leff_id, loop, lamp):
             return False
         self.machine.events.post("tron_leff_{}".format(leff_id))
