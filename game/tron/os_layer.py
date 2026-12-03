@@ -1714,6 +1714,8 @@ class TronOS(CustomCode):
         deff_wait = self.display.eob_wait_ticks()    # end_of_ball [0x00020764] waits for a running deff task (flag 0x2000)
         self.display.clear()
         self.hook("ball_end")                        # event 0x1d: every mode stops
+        # a mode's TOTAL deff started by that event is a flag-0x2000 task too: the end of ball sleeps while it runs [0x00020764]
+        deff_wait = max(deff_wait, self.display.eob_wait_ticks())
         for flipper in self.machine.flippers.values():
             flipper.disable()
         if not self.hook("slammed"):                 # the slam reset never reaches the end of ball [0x00023e18]

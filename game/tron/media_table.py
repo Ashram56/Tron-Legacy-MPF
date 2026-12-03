@@ -55,6 +55,25 @@ def load_variants(assets_dir):
     return {d: [t[k] for k in sorted(t)] for d, t in out.items()}
 
 
+# Deffs whose length is not the routine's alone: they wait for a sound (26, 52, 54, 105), read the caller's arguments (43, 48, 68,
+# 85, 111, 112, 115, 119), pick random clips (49, 69, 97, 108, 116-124) or draw nothing (22); the game keeps its own rule for them.
+RUN_DEPENDS_ON_STATE = {22, 26, 43, 48, 49, 52, 54, 68, 69, 85, 97, 105, 108, 111, 112, 115, 119} | set(range(116, 125))
+START_TICKS = 2     # task start-up ticks counted by os_deff_runs.py before the routine runs (variant_runs.csv convention)
+
+
+def _code_run_ticks(pkg):
+    """{deff: ticks} of the deffs that end in the ROM's code (assets/rom_data/deffs/deff_runs.csv, tools/os_deff_runs.py: the deff
+    run alone in Unicorn with the ROM's scheduler); looping and background deffs (ended = 0) are left out."""
+    path = os.path.join(os.path.dirname(pkg), "rom_data", "deffs", "deff_runs.csv")
+    out = {}
+    if os.path.exists(path):
+        with open(path, encoding="utf-8") as f:
+            for r in csv.DictReader(f):
+                if r["ended"] == "1":
+                    out[int(r["deff"])] = max(0, int(r["ticks"]) - START_TICKS)
+    return out
+
+
 def load(assets_dir):
     pkg = os.path.join(assets_dir, "mpf_package")
     table = {}
@@ -68,6 +87,9 @@ def load(assets_dir):
         info.sounds = [(s["t_ms"] / 1000, int(s["call"], 16)) for s in data.get("sounds", [])]
         info.tubes = [(t["t_ms"] / 1000, int(t["leff"])) for t in data.get("light_effects", [])
                       if str(t.get("from_deff", deff_id)) == str(deff_id)]
+    for deff_id, ticks in _code_run_ticks(pkg).items():     # the ROM's own run, in place of the capture's run_seconds
+        if deff_id in table and deff_id not in CODE_TICKS and deff_id not in RUN_DEPENDS_ON_STATE:
+            table[deff_id].seconds = ticks * TICK
     for deff_id, ticks in CODE_TICKS.items():
         if deff_id in table:
             table[deff_id].seconds = ticks * TICK

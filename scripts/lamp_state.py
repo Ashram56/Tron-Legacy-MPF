@@ -157,6 +157,9 @@ def busy(spans, t, window):
     return out
 
 
+LAGS = (-0.4, -0.3, -0.2, -0.1, 0.1, 0.2, 0.3, 0.4)
+
+
 def compare(ref_path, cand_path, verbose=True):
     """-> (good samples, total samples, [(t, lamp, ref, cand)]) and prints the differences per lamp."""
     table = leff_table()
@@ -183,7 +186,9 @@ def compare(ref_path, cand_path, verbose=True):
             if n in skip:
                 continue
             a, b = state(r_lm, n, rt), state(c_lm, n, ct)
-            if not same(a, b):
+            # PinMAME's play ticks run 16.26 ms, the ROM's 16.000 (IO ISR 0x12070): a tick-driven lamp change reaches the game up to
+            # LAG earlier; a state seen within +-LAG of the sample time is accepted
+            if not same(a, b) and not any(same(a, state(c_lm, n, ct + d)) for d in LAGS):
                 diffs.append((rt, n, a, b))
                 bad = True
         good += not bad
