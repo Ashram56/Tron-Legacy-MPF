@@ -75,6 +75,19 @@ def _code_run_ticks(pkg):
     return out
 
 
+def _code_sounds(pkg):
+    """{deff: [(offset s, sound call)]} of every snd_play the deff's own run makes in the ROM (assets/rom_data/deffs/deff_calls.csv,
+    tools/os_deff_calls.py; ticks from the deff_start call, the 2 start-up ticks removed)."""
+    path = os.path.join(os.path.dirname(pkg), "rom_data", "deffs", "deff_calls.csv")
+    out = {}
+    if os.path.exists(path):
+        with open(path, encoding="utf-8") as f:
+            for row in csv.DictReader(f):
+                if row["call"] == "snd_play":
+                    out.setdefault(int(row["deff"]), []).append(((int(row["tick"]) - START_TICKS) * TICK, int(row["r0"], 16)))
+    return out
+
+
 def load(assets_dir):
     pkg = os.path.join(assets_dir, "mpf_package")
     table = {}
@@ -94,6 +107,12 @@ def load(assets_dir):
     for deff_id, ticks in CODE_TICKS.items():
         if deff_id in table:
             table[deff_id].seconds = ticks * TICK
+    # sound calls: the ROM's own run in place of the capture's timing.json where the run makes at least the calls the capture heard (the
+    # others are called by the rules, or after state the run does not have: the capture's list stays for them, listed in rom_differences.md)
+    for deff_id, sounds in _code_sounds(pkg).items():
+        if deff_id in table and deff_id not in RUN_DEPENDS_ON_STATE and deff_id not in VARIANT_DEFFS \
+                and len(sounds) >= len(table[deff_id].sounds):
+            table[deff_id].sounds = sounds
     with open(os.path.join(pkg, "lamp_effects.csv"), encoding="utf-8") as f:
         for row in csv.DictReader(f):
             for m in re.finditer(r"effect (\d+) \(deff_", row["started_by"]):

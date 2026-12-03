@@ -225,3 +225,7 @@ a higher priority, or an equal one that flag 2 does not let be replaced; otherwi
 them, e.g. 112) ends at once and claims nothing. A leff that owns a lamp or coil group sets the rules-refresh flag when it ends
 (FUN_0000898c, 0x37294): one lamp-rule pass then starts, or logs a refused start of, every rule leff that is not running (leff 125 at
 +12 ms and again when leff 120 ends, `zuse_fast_scoring`). `leff_start` is back in the kinds compared for that scenario.
+
+### Deff sound calls from the ROM's run (2026-12-03)
+
+`media_table.load` takes the sound calls of a deff (offset and sound number) from `assets/rom_data/deffs/deff_calls.csv` (each deff run alone in Unicorn, 16.000 ms ticks) in place of the capture's `timing.json`, for the 117-ish effects whose run makes at least the calls the capture heard (26 differ by a tick or two: 25, 81, 82, 84, 109, 125, 140, 143 now follow the code, e.g. 140's second sound at 3152 ms, not 3222). Kept from the capture, because the run does not make the call (the rules call it, or it needs game state): 73, 75, 78, 90, 112, 115, 116-124, 138, and the random-clip deffs 48, 49, 68, 69, 97, 108, 111 (their sound follows the variant: `deff_text_variants.csv`). Open: those, and the tube-show / leff offsets (`timing.json` `light_effects`), which deff_calls.csv also holds.
