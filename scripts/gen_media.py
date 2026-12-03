@@ -202,9 +202,10 @@ def dim_after(frames, at_ms):
 
 def png_frames(folder):
     from PIL import Image
-    timing = json.load(open(os.path.join(folder, "timing.json"), encoding="utf-8"))
+    import rom_layout
+    deff_id = int(os.path.basename(folder).split("_")[1])
     out = []
-    for f in timing.get("graphics_frames", []):
+    for f in rom_layout.graphics_frames(deff_id):      # times in the ROM's 16.000 ms ticks (rom_layout.graphics_frames)
         path = os.path.join(folder, f["file"])
         if os.path.exists(path):
             out.append((Image.open(path).convert("RGBA"), max(1, int(f["duration_ms"]))))

@@ -403,13 +403,34 @@ SCORE_PANEL = [("Credits", "credits", 127, 30, 4), ("Replay", "replay", 84, 30, 
                ("P4", "p4", 38, 29, 4), ("Award", "award", 38, 13, 4)]
 
 
-def frame_ms(deff_id, k):
-    """Start of graphics frame k of a deff (timing.json; past the last frame: one more frame time)."""
+CAPTURE_TICK_MS = 16.26    # the PinMAME capture behind timing.json ran its OS ticks at this period (16.26 ms; the ROM's are 16.000)
+
+
+def graphics_frames(deff_id):
+    """The graphics frames of a deff (timing.json, a PinMAME capture) with their times put on the ROM's ticks: the capture holds each
+    picture a whole number of OS ticks, so duration / 16.26 ms is that number; the game shows it for that many 16.000 ms ticks
+    (assets/io/bus/timing_recompute.md). Where the code run of the effect (assets/rom_data/dmd_code/deff_NNN/timing.json) has the same
+    number of frames, its tick counts are used instead of the capture's."""
     import glob
     import json
-    path = glob.glob(os.path.join(ROOT, "assets", "mpf_package", "media", "dmd", "deff_%03d_*" % deff_id,
-                                  "timing.json"))
-    frames = json.load(open(path[0], encoding="utf-8"))["graphics_frames"] if path else []
+    path = glob.glob(os.path.join(ROOT, "assets", "mpf_package", "media", "dmd", "deff_%03d_*" % deff_id, "timing.json"))
+    frames = json.load(open(path[0], encoding="utf-8")).get("graphics_frames", []) if path else []
+    code_path = os.path.join(ROOT, "assets", "rom_data", "dmd_code", "deff_%03d" % deff_id, "timing.json")
+    ticks = [max(1, round(f["duration_ms"] / CAPTURE_TICK_MS)) for f in frames]
+    if os.path.exists(code_path):
+        code = json.load(open(code_path, encoding="utf-8"))["frames"]
+        if len(code) == len(frames):
+            ticks = [max(1, round(c["duration_ms"] / 16.0)) for c in code]
+    out, t = [], 0.0
+    for f, n in zip(frames, ticks):
+        out.append(dict(f, t_ms=t, duration_ms=n * 16.0))
+        t += n * 16.0
+    return out
+
+
+def frame_ms(deff_id, k):
+    """Start of graphics frame k of a deff (timing.json; past the last frame: one more frame time)."""
+    frames = graphics_frames(deff_id)
     if not frames:
         return 0
     t0 = frames[0]["t_ms"]
@@ -420,10 +441,7 @@ def frame_ms(deff_id, k):
 def frame_sum_ms(deff_id, k):
     """Start of graphics frame k as `gen_media.dim_after` counts it: the sum of the durations of the frames before it (not the capture's t_ms, which drift from the
     sum by a few ms: a picture switched on one side of the text's start showed the text over the wrong picture for one frame)."""
-    import glob
-    import json
-    path = glob.glob(os.path.join(ROOT, "assets", "mpf_package", "media", "dmd", "deff_%03d_*" % deff_id, "timing.json"))
-    frames = json.load(open(path[0], encoding="utf-8"))["graphics_frames"] if path else []
+    frames = graphics_frames(deff_id)
     return sum(max(1, int(f["duration_ms"])) for f in frames[:k])
 
 

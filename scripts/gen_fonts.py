@@ -144,8 +144,8 @@ def font_groups(index):
     return out
 
 
-# Vertical placement of the glyphs shorter than the font's digits/capitals ("cap" height), as the
-# reference captures show them: offset of the glyph's bottom row below the baseline row.
+# Vertical placement of the glyphs shorter than the font's digits/capitals ("cap" height) as the PinMAME captures showed them: kept only as the
+# starting value, overwritten for every glyph by the glyph table's y_offset (ROM font records); decode_all() stops if a glyph is not in them.
 def bottom_offset(c, h, cap):
     if c in ",;":
         return 1                                         # comma and semicolon hang one row below
@@ -170,7 +170,7 @@ def is_outline(get, glyphs):
     return sum(votes) * 2 > len(votes)
 
 
-# Spacing the images do not tell, read off the reference captures:
+# Spacing rules read off the PinMAME captures, no longer used (every font has its ROM record, decode_all() stops otherwise):
 # - the tron digit fonts (27-32, glyphs padded to the font height) draw their outlined digits with the
 #   borders side by side (spacing 0; deff 38 match number "00", font 30);
 # - the plain fonts draw the comma one dot to the left (glyph x offset -1: deff 25 bonus "50,000" in
@@ -218,6 +218,9 @@ def decode_all():
         outline = is_outline(get, glyphs)
         rf = rom.get(a, {})
         rg = {c: g for c, g in rf.get("glyphs", {}).items() if g["image"] == glyphs.get(c)}
+        missing = [c for c in glyphs if c not in rg] + ([] if "spacing" in rf else ["<spacing>"])
+        if missing:      # every glyph and spacing of the 44 fonts is in the ROM's font records (checked 2026-12-03: 1635 of 1635); no capture rule fills in
+            raise SystemExit("font %d: not in the ROM font records (rom_data/fonts.json): %s" % (n, "".join(missing)))
         for c, g in rg.items():                          # the glyph table's own y offset (text_draw_str 0x28f74: y - h + yoff + 1), not the heuristics
             place[c] = g["y_offset"]
         fonts.append({"id": n, "group": a, "last": b, "cap": cap, "outline": outline,
