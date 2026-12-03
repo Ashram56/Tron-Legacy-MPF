@@ -1224,7 +1224,7 @@ class DateTimeScreen(Screen):
     after a +/- press), BACK goes to the previous field (the first one leaves), SELECT after the seconds sets the clock
     (DATE/TIME SET, the running clock, PRESS 'SELECT' TO CONTINUE) and the next SELECT leaves."""
 
-    LOOP_SECONDS = 2 * 0.01626            # FUN_0002791c(2): two 16.26 ms ticks per loop
+    LOOP_SECONDS = 2 * 0.016            # FUN_0002791c(2): two 16.0 ms ticks per loop
     LAST_FIELD = 6
 
     def __init__(self, svc):

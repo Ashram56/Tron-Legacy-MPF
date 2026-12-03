@@ -404,7 +404,7 @@ class TestFeatureAdjustments(Operator):
                 length[seconds] = self.wait_until(lambda: not self.tron.task_running(0xad), 60,
                                                   what="the window's end")
             self.end_game()
-        self.assertAlmostEqual(14 * 68 * 0.01626, length[20] - length[6], delta=2)
+        self.assertAlmostEqual(14 * 68 * 0.016, length[20] - length[6], delta=2)
 
     def test_72_73_74_tron_award_timers(self):
         """Each T-R-O-N award runs for its own adjustment."""

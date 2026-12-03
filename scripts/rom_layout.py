@@ -232,7 +232,7 @@ FALLBACK_FONT = 12
 # x 127, y = font_height - 2 = 7, for loop frames 0-29 with the brightness of table 0x40d3cf8
 # (one step per two frames; capture levels 0..15); the match number only at loop frame 0x40, when
 # the loop has stopped drawing its 64 bitmaps (GRAPHICS_END: the screen has no animation frame).
-TICK_MS = 15.41      # ROM tick as the captures run (deff 19: 7-tick blink = 107.9 ms; deff 40: 6 ticks = 92 ms)
+TICK_MS = 16.0       # ROM tick: the IO ISR 0x12070 (250 us) counts 0x40 interrupts per OS tick (assets/io/bus/timing_recompute.md); 15.41 was measured on emulator captures
 OVERRIDES = {38: {"MATCH": {"font": 37, "x": 127, "y": 7, "flags": 4, "source": "rom+capture",
                             "hide_after_frame": 30, "step_frames": 2,
                             "level_steps": [0, 1, 2, 3, 4, 5, 6, 7, 12, 13, 14, 15]},

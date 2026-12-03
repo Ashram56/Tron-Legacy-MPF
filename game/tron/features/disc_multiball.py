@@ -272,7 +272,7 @@ class DiscMultiball(Feature):
             os_.task_kill(0xab)
             os_.task_kill(0xac)
             if self.show_total():
-                self.total_wait = round(os_.display.media[51].seconds / 0.01626)
+                self.total_wait = round(os_.display.media[51].seconds / 0.016)
 
     def ball_end_wait(self):
         return self.total_wait or None

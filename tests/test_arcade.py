@@ -5,7 +5,7 @@ import os
 
 from tests.tron_test import ROOT, TronTestCase
 
-TICK = 0.01626
+TICK = 0.016
 PARTS = os.path.join(ROOT, "assets", "mpf_package", "media", "dmd", "deff_105_flynns_arcade_award", "parts")
 
 

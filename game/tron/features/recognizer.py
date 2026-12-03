@@ -8,7 +8,7 @@ the "disabled targets" mask of the ROM is always 0.
 """
 from tron.features import Feature
 
-TICK = 0.01626
+TICK = 0.016
 DISC_SPEECH_TICKS = 60                      # deff 108: frame 20 x 3 ticks [0x01020388], frame 30 x 2 ticks [0x01020698]
 DISC_SAMPLES = {0xbb: 11, 0xbc: 6, 0xbd: 13, 0xbe: 7}      # FUN_0002d024(call) run in the ROM
 

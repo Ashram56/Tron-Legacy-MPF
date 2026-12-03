@@ -137,9 +137,9 @@ class TestReminders(BaseCase):
         self.validate()
         scoop = self.tron.features_by_name["scoop"]
         scoop.eb_light_game()
-        self.advance_time_and_run(40)
+        self.advance_time_and_run(39)
         self.assertNotIn("0x118", self.sounds())
-        self.advance_time_and_run(1)                     # 2,500 ticks (40.65 s) still lit
+        self.advance_time_and_run(2)                     # 2,500 ticks (40.0 s at 16.0 ms) still lit
         self.assertIn("0x118", self.sounds())
 
     def test_no_extra_ball_speech_once_collected(self):

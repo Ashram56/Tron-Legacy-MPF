@@ -10,7 +10,7 @@ import json
 import os
 import re
 
-TICK = 0.01626                                     # seconds per ROM tick (os_layer.TICK)
+TICK = 0.016                                     # seconds per ROM tick (os_layer.TICK)
 
 
 class DeffInfo:
@@ -24,7 +24,7 @@ class DeffInfo:
         self.leffs = []         # lamp-matrix effects started with the deff
 
 
-# Foreground deff lengths read from the ROM code instead of timing.json (ticks of 16.26 ms), measured by running the
+# Foreground deff lengths read from the ROM code instead of timing.json (ticks of 16.0 ms), measured by running the
 # deff routine in assets/tools/deff_unicorn.py: the tick of its last task_sleep. deff 140 [0x0102faec]: 67 + 21 + 35
 # frame loops and the final hold end at tick 324 (5.27 s; timing.json says 5.295 s). Deff 112 [0x0100d108], run with
 # the caller's parameters injected (assets/tools/os_deff_runs.py --set, parameters 1, 2 and 4 alike): its body ends at

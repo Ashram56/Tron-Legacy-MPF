@@ -200,3 +200,7 @@ sos_stages_4_to_8 re-measured 2026-11-28 (`tests.scenario` then `trace_check.py 
 
 The jackpot points of deffs 48, 49, 87-89 and the count of deff 111 blink in black over the dimmed picture (`palette_fill(pal, 0, 1, 15)` on odd 4 / 6-tick frames, 0x01008920, 0x01008c1c, 0x01019e74, 0x01021bac), they
 were hidden before; the text of Portal deffs 142 and 143 starts with the held picture (0x01030504, 0x010307c4: 1715 and 4312 ms), 140 with the 67th bitmap (2209 ms). `scripts/rom_layout.py`; `docs/dmd_conformance.md`.
+
+## ROM tick = 16.000 ms everywhere (2026-12-03)
+
+The game used ticks measured on emulator captures (15.41, 15.8 and 16.26 ms). The code says 16.000 ms: the IO ISR 0x12070 (250 us) decrements RAM 0x37368 from 0x40 and increments `gf_tick_counter` (assets/io/bus/timing_recompute.md). `os_layer.TICK`, `rom_layout.TICK_MS`, `score_display.gd TICK_MS`, the arcade reel frame, the clip frame periods of deffs 108 and 116-124 (3 ticks = 48 ms, the code run's `dmd_code/*/timing.json`) and the tests now use 0.016 / 16.0. Left on captures (open): `timing.json` run_seconds, sound and light offsets of every effect (media_table.load), the 49 composed `graphics` effects' frame timing, font spacing in gen_fonts.py, `rom_layout.OVERRIDES` values read off captures; see docs/dmd_conformance.md.

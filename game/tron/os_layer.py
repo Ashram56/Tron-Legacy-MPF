@@ -3,7 +3,7 @@
 MPF owns the hardware: switches, ball devices, the trough, players and turn order. This layer adds
 the ROM's own semantics on top (see assets/rules/modes/game_flow.md and switches_and_shots.md):
 
-- ROM tasks: named timers counted in 16.26 ms ticks (task ids are the ROM's, for cross-reference).
+- ROM tasks: named timers counted in 16.0 ms ticks (task ids are the ROM's, for cross-reference).
 - Game flags, audits, adjustments (operator settings by ROM number) and the trace log.
 - score_add (nothing while tilted or out of game), valid playfield, ball save, tilt, extra ball,
   the end-of-ball sequence with the bonus, and game over.
@@ -22,7 +22,7 @@ from mpf.core.custom_code import CustomCode
 from tron.trace import Trace
 from tron.rom_rng import RomRandom
 
-TICK = 0.01626          # seconds per ROM tick in play (game_flow.md section 0)
+TICK = 0.016          # seconds per ROM tick in play (IO ISR 0x12070: 0x40 x 250 us, assets/io/bus/timing_recompute.md)
 SECOND = 62             # ticks the ROM treats as one second
 START_HOLD_TICKS = 62   # adj 36 GAME RESTART: START held this long (timer 4, 0x3e ticks)
 

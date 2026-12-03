@@ -1,7 +1,7 @@
 """CLU / GEM hurry-up and ZUSE fast scoring paths the reference scenarios do not reach."""
 from tests.tron_test import TronTestCase
 
-TICK = 0.01626
+TICK = 0.016
 
 
 class TestHurryUps(TronTestCase):
