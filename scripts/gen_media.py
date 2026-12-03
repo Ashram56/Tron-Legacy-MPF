@@ -737,6 +737,14 @@ def build_deffs(only_data):
                              [3] * 40, [3] * 36, [3] * 35, [3] * 71)[k]
                     if len(ticks) == len(clip):
                         clip = [(img, int(round(t * TICK_MS))) for (img, _), t in zip(clip, ticks)]   # ROM ticks of 16.0 ms
+                        clip = clip + [clip[-1]]          # the last bitmap is then held dimmed under the text (tick 2 + the clip's ticks)
+                if deff_id == 97:
+                    # the ROM's two clips (table 0x040d6fd4): pictures of equal length, the text at tick 2 + their sum (deff_text_variants.csv,
+                    # random_below forced to k); the last picture is then held dimmed under it
+                    tms = rom_layout.text_ms(97, k, None)
+                    if tms and len(clip) > 1:
+                        each = int(round(tms / len(clip)))
+                        clip = [(img, each) for img, _ in clip] + [(clip[-1][0], each)]
                 if deff_id in rom_layout.OPEN_WHITE:
                     clip = [((open_white_big(img) if from_rom else open_white(img)), ms) for img, ms in clip]
                 if deff_id in rom_layout.CLIP_OVER_PANEL:      # the ROM's masked draw leaves level 0 alone: the panel's score shows through
