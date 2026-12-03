@@ -22,7 +22,7 @@ from mpf.core.custom_code import CustomCode
 from tron.trace import Trace
 from tron.rom_rng import RomRandom
 
-TICK = 0.016          # seconds per ROM tick in play (IO ISR 0x12070: 0x40 x 250 us, assets/io/bus/timing_recompute.md)
+from tron.tick import TICK   # seconds per ROM tick in play (IO ISR 0x12070: 0x40 x 250 us, assets/io/bus/timing_recompute.md)
 SECOND = 62             # ticks the ROM treats as one second
 START_HOLD_TICKS = 62   # adj 36 GAME RESTART: START held this long (timer 4, 0x3e ticks)
 

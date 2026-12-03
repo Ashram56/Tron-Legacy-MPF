@@ -7,6 +7,7 @@ Super opens the restart window (tasks 0xad-0xaf), where a disc hit restarts it (
 disc_restart_autofire). Other multiball starts close the window through hook dmb_cancel_restart_window.
 """
 from tron.features import Feature
+from tron.tick import TICK
 
 ORDER = 41
 # shot -> (mask, base, step, max) [table 0x040d26c0]
@@ -272,7 +273,7 @@ class DiscMultiball(Feature):
             os_.task_kill(0xab)
             os_.task_kill(0xac)
             if self.show_total():
-                self.total_wait = round(os_.display.media[51].seconds / 0.016)
+                self.total_wait = round(os_.display.media[51].seconds / TICK)
 
     def ball_end_wait(self):
         return self.total_wait or None
