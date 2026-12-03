@@ -741,6 +741,17 @@ def build_deffs(only_data):
                     clip = [((open_white_big(img) if from_rom else open_white(img)), ms) for img, ms in clip]
                 if deff_id in rom_layout.CLIP_OVER_PANEL:      # the ROM's masked draw leaves level 0 alone: the panel's score shows through
                     clip = [(clear_black_panel(img), ms) for img, ms in clip]
+                if deff_id in (48, 49) and not from_rom:
+                    # the ROM's run of this clip (assets/rom_data/dmd_code/deff_0NN/variants/deff_KKK/timing.json, random_below forced to K): the
+                    # pictures keep the code's pace (3 or 4 ticks, not the gif's) and, after the last one, the same bitmap is held dimmed under
+                    # the text (frame N of the run, drawn at tick 2 + the sum of the clip's ticks: deff_text_variants.csv)
+                    tj = os.path.join(ROOT, "assets", "rom_data", "dmd_code", "deff_%03d" % deff_id, "variants", "deff_%03d" % k, "timing.json")
+                    if os.path.exists(tj):
+                        with open(tj, encoding="utf-8") as f:
+                            durs = [fr["duration_ms"] for fr in json.load(f)["frames"]]
+                        if len(durs) > len(clip):
+                            clip = [(img, int(round(durs[i]))) for i, (img, _) in enumerate(clip)]
+                            clip = clip + [(clip[-1][0], clip[-1][1])]
                 if deff_id in rom_layout.CLIP_END_TEXT:        # dims at its own end, the text follows (variant_shift)
                     end = sum(ms for _, ms in clip[:-1])
                     clip = dim_after(clip, end)
