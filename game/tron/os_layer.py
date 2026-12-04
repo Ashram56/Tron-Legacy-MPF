@@ -972,6 +972,10 @@ class TronOS(CustomCode):
         """balls_count_all [0x0001bd18]: the balls the ball devices' switches hold."""
         return sum(self.machine.ball_devices[name].balls for name in self.BALL_DEVICES)
 
+    def _all_balls_home(self):
+        """Every installed ball sits in the trough: none on the playfield, in the shooter lane or in the VUK."""
+        return self.machine.ball_devices["bd_trough"].balls >= self._balls_installed()
+
     def _balls_installed(self):
         """FUN_0001e044 [0x0001e044]: the trough's switch list length (4 here)."""
         return self.machine.ball_devices["bd_trough"].capacity
@@ -1291,6 +1295,10 @@ class TronOS(CustomCode):
         if not balls or not self.game or self.state & ST_GAME_START:
             return {"balls": balls}                  # no ball started yet: the ball of a restarted game comes home
         self.vuk_ejecting = False
+        if self.machine.game and self._all_balls_home() and self.balls_in_play() > balls:
+            # every installed ball is in the trough, so this drain is the last ball whatever MPF's count says (see _reconcile_playfield)
+            self.trace.log("balls_in_play_reset", counted=self.balls_in_play(), drained=balls)
+            self.machine.game.balls_in_play = balls
         if self._coindoor_save and self.mb_save_running() and not self.tilted:
             # the coin door ball saver's save (adj 41) re-serves even the last ball [0x0001ff74]
             self._mb_pending += balls
@@ -1793,7 +1801,22 @@ class TronOS(CustomCode):
             return
         self._ball_ending_done(queue)
 
+    def _reconcile_playfield(self):
+        """The ROM counts the balls in play as the installed balls minus the ones in the devices [0x0001e4a8, balls_count_all 0x0001bd18]. MPF
+        keeps its own playfield count, and a ball that never existed (a click on the shooter lane switch in MPF Monitor while the ball is in
+        play: MPF takes it for a returned ball and ejects it again; a switch glitch) leaves it above the real one. Next ball would then wait
+        for ever ("Playfields still contain balls. Waiting for those to drain"): when every installed ball is in the trough (not merely in a device: a ball waiting in the shooter lane or the VUK still belongs to the game),
+        the playfield is empty."""
+        if not self._all_balls_home():
+            return
+        for playfield in self.machine.playfields.values():
+            if playfield.available_balls or playfield.balls:
+                self.trace.log("playfield_count_reset", counted=playfield.balls, available=playfield.available_balls)
+                playfield.available_balls = 0
+                playfield.balls = 0
+
     def _ball_ending_done(self, queue):
+        self._reconcile_playfield()
         self.state &= ~(ST_TILT | ST_END_BALL)
         for flipper in self.machine.flippers.values():
             flipper.enable()
