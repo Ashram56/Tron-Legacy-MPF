@@ -242,7 +242,7 @@ def snd_ms(deff_id, nth, default):
     if not os.path.exists(_CALLS_CSV):
         return default
     with open(_CALLS_CSV, encoding="utf-8") as f:
-        ticks = [int(r["tick"]) for r in csv.DictReader(f) if int(r["deff"]) == deff_id and r["call"] == "snd_play"]
+        ticks = [int(r["tick"]) for r in csv.DictReader(f) if int(r["deff"]) == deff_id and r["call"].startswith("snd_play")]
     return (ticks[nth] - 2) * 16 if len(ticks) > nth else default
 
 

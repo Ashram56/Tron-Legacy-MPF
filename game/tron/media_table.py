@@ -83,7 +83,7 @@ def _code_sounds(pkg):
     if os.path.exists(path):
         with open(path, encoding="utf-8") as f:
             for row in csv.DictReader(f):
-                if row["call"] == "snd_play":
+                if row["call"].startswith("snd_play"):
                     out.setdefault(int(row["deff"]), []).append(((int(row["tick"]) - START_TICKS) * TICK, int(row["r0"], 16)))
     return out
 
