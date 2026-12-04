@@ -282,9 +282,9 @@ OVERRIDES = {38: {"MATCH": {"font": 37, "x": 127, "y": 7, "flags": 4, "source": 
              68: {"JACKPOT": {"show_after_ms": text_ms(68, 1, 1806)}, "%,02lu": {"show_after_ms": text_ms(68, 1, 1806), "blink_ticks": 4}},
              69: {"SUPER JACKPOT": {"show_after_ms": text_ms(69, 0, 2199)}, "SUPER": {"show_after_ms": text_ms(69, 0, 2199)},
                   "JACKPOT": {"show_after_ms": text_ms(69, 0, 2199)}, "%,02lu": {"show_after_ms": text_ms(69, 0, 2199), "blink_ticks": 4}},
-             # deff 73 (Clu's award): the clip plays bare, the points come with its last frames (PinMAME capture: text on from about
-             # 512 ms, blinking on 48 ms, off 48: fitted on the capture)
-             73: {"%,02lu": {"show_after_ms": 512, "blink_ms": 48}},
+             # deff 73 (deff_073_clu_award 0x01002a74): the 13 clip bitmaps 0x18e1..0x18ed are drawn with the points from the first frame
+             # (3 ticks each, 624 ms), then the 31 frames without picture show the points on the even ones only (blink 3 ticks, shown first)
+             73: {"%,02lu": {"blink_after_ms": 13 * 3 * 16, "blink_ms": 48}},
              # FUN_01020388: "%u MORE" is hidden (palette to black) while bit 1 of the frame number is set: 2 frames shown, 2 hidden (3 ticks each)
              # deffs 58, 59, 60 (End of Line jackpots): the points alternate shown / hidden every 6-tick frame, shown first (21 frames)
              **{d: {"%,02lu": {"blink_ms": 97, "blink_dark": True}} for d in (58, 59, 60)},
@@ -379,9 +379,9 @@ OVERRIDES = {38: {"MATCH": {"font": 37, "x": 127, "y": 7, "flags": 4, "source": 
              141: {"SUPER=%,02lu": {"font": 0, "x": 84, "y": 28, "flags": 2, "source": "rom (message picked into msg_id)"},
                    "SUPER JACKPOT LIT": {"blink_ticks": 16}, "ALL SHOTS=%,02lu": {"blink_ticks": 16}}}
 GRAPHICS_END = {38: 64}
-# Effects whose picture is cleared at this time, the points staying on black (PinMAME capture; deff 73: the last frame, 1740 ms in
+# Effects whose picture is cleared at this time, the points staying on black (deff 73: after its 13 clip frames, see OVERRIDES; the last frame, 1740 ms in
 # timing.json because it runs to the end of the capture, is on for one frame time)
-CLEAR_AT_MS = {73: 600, 112: 1410}
+CLEAR_AT_MS = {73: 13 * 3 * 16, 112: 1410}
 # Effects whose bitmap frames have a full-white area reaching the picture's edge that the ROM leaves undrawn (deff 108: the text shows
 # through), and whose bitmap the ROM draws after its text (the clip covers the text where it is drawn)
 OPEN_WHITE = {108}
