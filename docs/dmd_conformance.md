@@ -570,3 +570,23 @@ Light Cycle: the 2 frames of deff 95 and the 22 of 96 are popups "10K" (draws no
 Light Cycle, final (2026-11-28): the 24 remaining frames (22 popups of deff 96 and the 2 of deff 95) are all reproduced exactly by `verify_deff96.py` with the draws (r3, r15, r8) the game made (the 12
 others in the first list were the deff 99 totals, covered by the 99 sweep). The ROM draws the three random numbers every tick of every popup, so the sweeps cannot list them; each missed frame is verified
 instead. Columns 41-127 coverage of the light cycle run: 1021/1046 by sweeps, 1045/1046 with the verified popups (the 1 left is the start-up frame).
+
+## What the classic DMD still takes from captures (audit 2026-12-03, STRICT RULE 4)
+
+Read in the code of this repository; each item with what replaces it and its state.
+
+| Dependency | Where | Replaced by | State |
+|---|---|---|---|
+| Tick 15.41 / 15.8 / 16.26 ms | gen_media.py, rom_layout.py, score_display.gd, os_layer.py and the features | 16.000 ms, IO ISR 0x12070 (`tron/tick.py`) | done (PR #90) |
+| Effect lengths (`run_seconds` of the PinMAME `timing.json`) | `media_table.load` | `rom_data/deffs/deff_runs.csv`, ROM replay (asset repo PR #8) | done for the effects that end in the code; the ones that wait on a sound, read arguments or pick clips keep their own rule (`RUN_DEPENDS_ON_STATE`) |
+| Sound offsets and lamp/tube offsets inside an effect (`timing.json` `sounds`, `light_effects`) | `media_table.load` | the deff routines' `snd_play` / `leff_start` / `tube_show_start` calls with the sleeps between them | open: `code_runs.csv` lists the calls of the first ticks only (33 of 75 effects with sounds give the same list as the capture, the others miss the later sounds, which sit after the effect's sleeps), so it needs longer replays or the static sum of the sleeps in the decompile |
+| Frame timing of the 49 composed `graphics` effects (`timing.json` `graphics_frames`) | `gen_media.png_frames` | `dmd_code/deff_NNN/timing.json` (frames of the code run, 16.000 ms ticks): the same frames at 48 ms steps where the captures show 49 | done for the durations (`rom_layout.graphics_frames`: whole ticks of 16.000 ms, the code run's tick counts where its frame count equals the capture's, else the capture's counts / 16.26); the pictures stay the composed ones (live values over the bitmaps) |
+| Text positions and levels "matched on the capture" | `rom_layout.OVERRIDES` (deffs 38, 48, 49, 68, 69, 140 ...), `gen_media` LETTER_DEFFS y/x | the draw calls of `rom_data/deffs/code_draws.json` | open |
+| Font spacing and glyph offsets read off the captures | `gen_fonts.py` (bottom offsets, SPACING) | the ROM's font records (`rom_data/fonts.json`) | done: all 1635 glyphs and 44 spacings are in the records; `decode_all()` stops if one is missing, the capture rules are no longer used |
+| Decoded images | `rom_images_all.zip` | frames the code draws (`dmd_code`) | accepted exception (docs/rom_exceptions.md, ROM PR #7) |
+
+### Text timing of the jackpot clips from the code (2026-12-03)
+
+`rom_layout.snd_ms` reads `assets/rom_data/deffs/deff_calls.csv` (`tools/os_deff_calls.py`, each deff run alone in Unicorn, 16.000 ms ticks, sound / leff / tube / deff calls with their tick). Deffs 87, 88 and 89 now show their text at their second sound call (1248, 1488 and 1008 ms; the PinMAME captures had given 1235, 1473 and 983, kept only as the fallback while the asset file is missing). The others in `OVERRIDES` (`show_after_ms`: 48, 49, 68, 69, 73, 97, 111, 142, 143) wait for the `--text` pass of the same tool (tick of each text_draw_msg), still running.
+
+Deffs 48 and 49 (Disc Multiball jackpots, 2026-12-03): the 12 random clips now take their picture pace from the code run of each variant (`assets/rom_data/dmd_code/deff_048|049/variants/deff_KKK/timing.json`: 3 or 4 ticks a picture, where the gifs carried the capture's 33 / 49 ms) and hold the last bitmap dimmed under the text; the text of every variant now comes at 704, 704, 1776, 1536, 2016, 1872, 1536, 3120, 1856, 1392, 1872 and 2176 ms, equal to the tick of the first text call in `deff_text_variants.csv` (replay, `random_below` forced to 0..11). The capture-fitted values were 600, 600, 1440, 1240, ... (frames about 20 % too fast). Deffs 68, 69, 97 and 111 follow the same pattern (text = last sound / clip end of the variant); next.

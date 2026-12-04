@@ -2,7 +2,7 @@
 scenarios do not reach (deff 55 texts, grace restart, ball end total, tilt, combo jackpot hooks)."""
 from tests.tron_test import TronTestCase
 
-TICK = 0.01626
+TICK = 0.016
 
 
 class TestEndOfLine(TronTestCase):

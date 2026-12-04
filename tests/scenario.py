@@ -13,6 +13,7 @@ import sys
 import unittest
 
 from tests.tron_test import ROOT, TronTestCase
+TICK = float(os.environ.get("TRON_TICK_S", "0.016"))     # tron.tick
 
 TRACES = os.path.join(ROOT, "assets", "rules", "traces")
 TRACES2 = os.path.join(ROOT, "assets", "rom_data", "states", "traces")   # the newer reference traces
@@ -34,7 +35,7 @@ SCRIPT_START_TIME = 2.745 - 1.896   # 'start' runs this long after the Start pre
 # the reference traces credit a coin 0.528 s after the script starts; the coin task waits adj 62 COIN INPUT
 # DELAY (30 ticks at factory settings) first, so the coin switch closes that much earlier, and START comes
 # 0.144 s after the credit
-COIN_DELAY = 30 * 0.01626
+COIN_DELAY = 30 * TICK
 COIN_FIRST, COIN_GAP, START_AFTER_COIN = 0.528 - COIN_DELAY, 0.612, 0.144 + COIN_DELAY
 # every hit is followed by 100 ms settle; with STEP_OVERSHOOT on both phases a hit lasts ~173 ms past
 # its ms (reference traces: hit + wait 1 = 1.17-1.18 s)
@@ -76,7 +77,7 @@ def forced_picks(name):
             # the reel stops at a random slot: take the length from what followed the deff in the ROM.
             # That is the start of its 10-tick hold (deff_hold_frames(10, 0x20)), where the next deff may
             # start, so the run length is 10 ticks longer.
-            hold = 10 * 0.01626
+            hold = 10 * TICK
             # the slot the award stopped in: the reel scrolls 5, 18 or 30 frames of 3 ticks before its
             # stop sound 0x0e3 (deff_105_arcade_award 0x0100e8bc)
             stop = next((n["t"] - e["t"] for n in evs[i + 1:] if n.get("ev") == "sound"
@@ -84,7 +85,7 @@ def forced_picks(name):
             if stop is not None:
                 from tron.features.arcade import scroll_frames
                 forced.setdefault("arcade_slot", []).append(
-                    min(range(3), key=lambda k: abs(scroll_frames(k) * 3 * 0.01626 - stop)))
+                    min(range(3), key=lambda k: abs(scroll_frames(k) * 3 * TICK - stop)))
             for n in evs[i + 1:]:
                 if n.get("ev") == "deff_start" and n.get("id") not in (19, 105):
                     forced.setdefault("deff_105_seconds", []).append(n["t"] - e["t"] + hold)
@@ -96,6 +97,9 @@ def forced_picks(name):
     lefts = sorted({e["t"] for e in evs if e.get("ev") == "task_start" and e.get("task") == "0x37"})
     forced["insult"] = [0 if any(n.get("ev") == "sound" and n.get("call") == "0x129" and 0 <= n["t"] - t < 0.1
                                  for n in evs) else 1 for t in lefts]
+    # deff 90's closing voice 0x0cd: FUN_0000c6d4(0x14), 20 percent (the reference run's draw: the sound is there or not)
+    forced["deff_90_voice"] = [0 if any(n.get("ev") == "sound" and n.get("call") in ("0x0cd", "0xcd") and 0 <= n["t"] - e["t"] < 4
+                                        for n in evs) else 1 for e in evs if e.get("ev") == "deff_start" and e.get("id") == 90]
     for deff_id, (stop_ev, stop_id) in CLIP_DEFFS.items():
         forced["deff_{}_seconds".format(deff_id)] = clip_lengths(evs, deff_id, stop_ev, stop_id)
     forced.update(forced_samples(evs))
@@ -107,7 +111,7 @@ def forced_picks(name):
     for deff_id, lengths in [(d, forced.get("deff_{}_seconds".format(d)) or [recorded[d].seconds] * 30) for d in variants]:
         if lengths:
             forced["deff_{}_clip".format(deff_id)] = [
-                max(range(len(variants[deff_id])), key=lambda k: variants[deff_id][k]) if n is None else min(range(len(variants[deff_id])), key=lambda k: abs(variants[deff_id][k] * 0.01626 - n))
+                max(range(len(variants[deff_id])), key=lambda k: variants[deff_id][k]) if n is None else min(range(len(variants[deff_id])), key=lambda k: abs(variants[deff_id][k] * TICK - n))
                 for n in lengths]
     for spec in filter(None, os.environ.get("TRON_TEST_CLIPS", "").split(",")):
         deff_id, pick = spec.split(":")

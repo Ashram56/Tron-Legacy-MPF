@@ -27,6 +27,7 @@ import re
 
 from mpf.core.mode import Mode
 
+from tron.tick import TICK
 from tron import network
 from tron import rom_datetime as rdt
 from tron import rom_draw as rd
@@ -852,7 +853,7 @@ class DotMatrixScreen(Screen):
     checkerboard, its phase flipping each time (outer loop 32 x phase 0, 1). Checked: the first frame of every tick of the code run
     (assets/tools/deff_frames.py on the routine) equals these pictures for the first 2400 ticks."""
 
-    STEP_SECONDS = 6 * 0.016
+    STEP_SECONDS = 6 * TICK
     WIDTH, HEIGHT = 128, 32
 
     def __init__(self, svc):
@@ -1224,7 +1225,7 @@ class DateTimeScreen(Screen):
     after a +/- press), BACK goes to the previous field (the first one leaves), SELECT after the seconds sets the clock
     (DATE/TIME SET, the running clock, PRESS 'SELECT' TO CONTINUE) and the next SELECT leaves."""
 
-    LOOP_SECONDS = 2 * 0.01626            # FUN_0002791c(2): two 16.26 ms ticks per loop
+    LOOP_SECONDS = 2 * TICK            # FUN_0002791c(2): two 16.0 ms ticks per loop
     LAST_FIELD = 6
 
     def __init__(self, svc):

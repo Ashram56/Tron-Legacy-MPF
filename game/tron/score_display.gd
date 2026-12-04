@@ -17,7 +17,7 @@ extends Node
 ## at level 15, no dashes or timer bars.
 @export var match_panel := false
 
-const TICK_MS := 15.41           # ROM tick as the deff 19 capture runs (its 7-tick blink = 107.9 ms frames)
+const TICK_MS := 16.0            # ROM tick: 0x40 interrupts of the 250 us IO ISR 0x12070 (assets/io/bus/timing_recompute.md)
 
 var _elapsed_ms := 0.0
 var _seeked := false

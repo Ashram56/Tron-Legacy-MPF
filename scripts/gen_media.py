@@ -45,7 +45,7 @@ TEXT_ONLY = {10, 15, 17, 19, 25, 26, 33, 38, 40, 112}
 # columns in the capture: their capture is shown whole (the others get the live panel over columns 0-40)
 CAPTURE_PANEL_KEPT = {85}
 PANEL_WIDTH = 41
-TICK_MS = 15.41      # ROM tick as the captures run (rom_layout.TICK_MS)
+TICK_MS = 16.0       # ROM tick: the IO ISR 0x12070 (250 us) counts 0x40 interrupts per OS tick (assets/io/bus/timing_recompute.md); 15.41 was measured on emulator captures
 # Effects that draw the four letters of a target bank, one bitmap per letter and state
 # (deff_091_zuse_collect 0x01033b3c, deff_092_zuse_more 0x01033fbc, deff_107_collect 0x0102c870):
 # a collected letter is the solid image (tables 0x040d704c / 0x040d3ca8), a letter still to get the
@@ -73,7 +73,7 @@ LETTER_X, LETTER_DX, LETTER_Y, UNLIT_LEVEL = 42, 21, 5, 2
 # is one run whose award id was 0: it showed an empty cabinet, whatever the award.
 ARCADE_DEFF = 105
 ARCADE_ARGS = ["award", "cab0", "cab1", "cab2", "icon0", "icon1", "icon2", "slot", "scroll", "blink"]
-ARCADE_FRAME_MS = 3 * 16.26          # a reel frame is 3 ROM ticks (os_layer.TICK)
+ARCADE_FRAME_MS = 3 * 16.0          # a reel frame is 3 ROM ticks (os_layer.TICK)
 # Text the event map's rom_text lacks: lines printed from a table or from the deff's argument.
 # deff 114 (0x01026c70): SEA OF / SIMULATION and the current stage's two messages (stage table
 # 0x040d37d8 + 0x18: "SHOOT" / item); deff 115 (0x010270a4): the skipped stage's messages 0x65d + 2k,
@@ -82,7 +82,7 @@ ARCADE_FRAME_MS = 3 * 16.26          # a reel frame is 3 ROM ticks (os_layer.TIC
 # deffs 55, 60: every screen's lines (rom_layout.SCREENS); deff 60 prints the points on either screen's row.
 # the credits screens (effects 10, 15, 17: the credit text, then PRESS START or INSERT COINS; "%-s" tells the two apart)
 CREDITS_TEXT = "%s / %-s"
-ROM_TEXT = {10: CREDITS_TEXT, 15: CREDITS_TEXT, 17: CREDITS_TEXT, 114: "SEA OF / SIMULATION / %s / %s", 115: "%s / %s / %,02lu",
+ROM_TEXT = {12: "OPERATOR ALERT! / %s / DEVICE MALFUNCTION", 10: CREDITS_TEXT, 15: CREDITS_TEXT, 17: CREDITS_TEXT, 114: "SEA OF / SIMULATION / %s / %s", 115: "%s / %s / %,02lu",
             55: "MULTIBALL + E.B. / ARE LIT / EXTRA BALL / IS LIT / %u MORE TO / LIGHT MULTIBALL / LIGHT EX. BALL"
                 " / LIGHT M.B. + E.B. / MULTIBALL / IS LIT",
             60: "%,02lu / BALL ADDED / %,02lu / %u MORE FOR / ADD-A-BALL",
@@ -202,9 +202,10 @@ def dim_after(frames, at_ms):
 
 def png_frames(folder):
     from PIL import Image
-    timing = json.load(open(os.path.join(folder, "timing.json"), encoding="utf-8"))
+    import rom_layout
+    deff_id = int(os.path.basename(folder).split("_")[1])
     out = []
-    for f in timing.get("graphics_frames", []):
+    for f in rom_layout.graphics_frames(deff_id):      # times in the ROM's 16.000 ms ticks (rom_layout.graphics_frames)
         path = os.path.join(folder, f["file"])
         if os.path.exists(path):
             out.append((Image.open(path).convert("RGBA"), max(1, int(f["duration_ms"]))))
@@ -723,11 +724,11 @@ def build_deffs(only_data):
                 from_rom = rom_clip(deff_id, k) if deff_id in ROM_CLIPS else None
                 clip = from_rom or gif_frames(gif)
                 if deff_id == 108 or 116 <= deff_id <= 124:
-                    # the ROM draws every picture of these clips for the same time, the capture's frame period (the gifs carry 40 ms
+                    # the ROM draws every picture of these clips for the same time, 3 ticks (the gifs carry 40 ms
                     # defaults or a mean over a measured run)
-                    period = sorted(ms for _, ms in frames[:30])[len(frames[:30]) // 2]
+                    period = 48        # 3 ticks of 16.0 ms per picture: the code run's frame duration of deffs 116-124 (assets/rom_data/dmd_code/*/timing.json)
                     if deff_id == 108:     # FUN_01020388 ...: FUN_01024378(3), 3 ticks a picture (the capture ran at 33 ms)
-                        period = 49        # 3 ticks of the reference runs (16.26 ms, os_layer.TICK)
+                        period = 48        # 3 ticks of 16.0 ms (ROM tick, os_layer.TICK)
                     clip = [(img, period) for img, _ in clip]
                 if deff_id == 111:
                     # the ROM's clip functions (random_parts.csv, deff 111): ticks a picture, each clip's own pace (the gifs carry capture defaults)
@@ -735,11 +736,30 @@ def build_deffs(only_data):
                     ticks = ([4] * 32, [3] * 58 + [4] * 12 + [3] * 6, [2] * 48 + [3] * 14, [3] * 51, [4] * 12 + [3] * 35, [5] * 19, [3] * 29,
                              [3] * 40, [3] * 36, [3] * 35, [3] * 71)[k]
                     if len(ticks) == len(clip):
-                        clip = [(img, int(round(t * 15.8))) for (img, _), t in zip(clip, ticks)]   # 15.8 ms: clip 0 ends at the captured 1960 ms
+                        clip = [(img, int(round(t * TICK_MS))) for (img, _), t in zip(clip, ticks)]   # ROM ticks of 16.0 ms
+                        clip = clip + [clip[-1]]          # the last bitmap is then held dimmed under the text (tick 2 + the clip's ticks)
+                if deff_id == 97:
+                    # the ROM's two clips (table 0x040d6fd4): pictures of equal length, the text at tick 2 + their sum (deff_text_variants.csv,
+                    # random_below forced to k); the last picture is then held dimmed under it
+                    tms = rom_layout.text_ms(97, k, None)
+                    if tms and len(clip) > 1:
+                        each = int(round(tms / len(clip)))
+                        clip = [(img, each) for img, _ in clip] + [(clip[-1][0], each)]
                 if deff_id in rom_layout.OPEN_WHITE:
                     clip = [((open_white_big(img) if from_rom else open_white(img)), ms) for img, ms in clip]
                 if deff_id in rom_layout.CLIP_OVER_PANEL:      # the ROM's masked draw leaves level 0 alone: the panel's score shows through
                     clip = [(clear_black_panel(img), ms) for img, ms in clip]
+                if deff_id in (48, 49) and not from_rom:
+                    # the ROM's run of this clip (assets/rom_data/dmd_code/deff_0NN/variants/deff_KKK/timing.json, random_below forced to K): the
+                    # pictures keep the code's pace (3 or 4 ticks, not the gif's) and, after the last one, the same bitmap is held dimmed under
+                    # the text (frame N of the run, drawn at tick 2 + the sum of the clip's ticks: deff_text_variants.csv)
+                    tj = os.path.join(ROOT, "assets", "rom_data", "dmd_code", "deff_%03d" % deff_id, "variants", "deff_%03d" % k, "timing.json")
+                    if os.path.exists(tj):
+                        with open(tj, encoding="utf-8") as f:
+                            durs = [fr["duration_ms"] for fr in json.load(f)["frames"]]
+                        if len(durs) > len(clip):
+                            clip = [(img, int(round(durs[i]))) for i, (img, _) in enumerate(clip)]
+                            clip = clip + [(clip[-1][0], clip[-1][1])]
                 if deff_id in rom_layout.CLIP_END_TEXT:        # dims at its own end, the text follows (variant_shift)
                     end = sum(ms for _, ms in clip[:-1])
                     clip = dim_after(clip, end)

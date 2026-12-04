@@ -6,7 +6,7 @@ from unittest import mock
 from tests.test_adjustments import AdjCase
 from tron.features.high_scores import SOUNDS
 
-TICK_S = 0.01626
+TICK_S = 0.016
 DELAY = 30 * TICK_S            # adj 62 factory COIN INPUT DELAY
 
 
@@ -331,9 +331,9 @@ class TestHighScores(HsCase):
         self.play(45000000)                                   # HIGH SCORE #2
         entry = self.entry()
         self.assertEqual(10, entry.size)
-        self.hit_switch_and_run("s_right_flipper", 33 * 0.01626)   # held: repeats after 31 frames
+        self.hit_switch_and_run("s_right_flipper", 33 * 0.016)   # held: repeats after 31 frames
         self.assertEqual("C", entry.letter())
-        self.advance_time_and_run(8 * 0.01626)                # then every 7
+        self.advance_time_and_run(8 * 0.016)                # then every 7
         self.release_switch_and_run("s_right_flipper", 0.05)
         self.assertEqual("D", entry.letter())
         self.hit_switch_and_run("s_left_flipper", 0.05)       # C
@@ -342,9 +342,9 @@ class TestHighScores(HsCase):
         self.release_switch_and_run("s_right_flipper", 0.05)
         self.assertEqual("C", entry.letter())
         self.take()
-        self.advance_time_and_run(31 * 63 * 0.01626 + 1)     # 30 s, then the last 15 shown
+        self.advance_time_and_run(31 * 63 * 0.016 + 1)     # 30 s, then the last 15 shown
         self.assertTrue(entry.counting)
-        self.advance_time_and_run(16 * 63 * 0.01626 + 3)
+        self.advance_time_and_run(16 * 63 * 0.016 + 3)
         hs = os_.features_by_name["high_scores"]
         self.assertEqual("CC", hs.entries[2]["name"])         # the letter under the cursor is kept
         self.assertEqual(0, os_.audits.get(0x10, 0))          # no award on #2 at factory (adj 57 = 0)

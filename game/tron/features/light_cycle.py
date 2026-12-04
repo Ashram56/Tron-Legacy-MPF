@@ -159,7 +159,7 @@ class LightCycle(Feature):
                 rec = self.os.features_by_name.get("recognizer")
                 # frame 0x1e of the body calls FUN_0101c198 [0x01018bd0 area, decompile 82575]: Disc speech task 0x78 (FUN_0101c0ec); each frame
                 # ends with FUN_01024230(2, 0) = 2 ticks, so the call comes 30 x 2 = 60 ticks after the deff starts (59 + 1 frames, 120 ticks)
-                sounds = [(60 * 0.01626, lambda: rec.disc_speech(83))] if rec is not None else None
+                sounds = [(60 * TICK, lambda: rec.disc_speech(83))] if rec is not None else None
                 self.os.deff_start(83, more=needed - made, mask=mask, clip=0 if mask & 7 == 0 else 1,   # the bike crosses right to left, or the other way
                                    **({"sounds": sounds} if sounds else {}))
         elif self.os.hook("vuk_lit_add", VUK_BIT):
@@ -326,7 +326,10 @@ class LightCycle(Feature):
         os_ = self.os
         if os_.state & 0x310 or not self.total:
             return
-        os_.deff_start(90, total=self.total)
+        # deff 90 [0x0101a95c] ends with `if (FUN_0000c6d4(0x14)) snd_play(0xcd)` before its 10-tick hold: a 20 percent draw at tick 188 of its run
+        # (assets/rom_data/deffs/deff_runs.csv: hold from 188), i.e. 186 ticks after it starts
+        os_.deff_start(90, total=self.total,
+                       sounds=[(186 * TICK, lambda: os_.pick("deff_90_voice", [20, 80]) == 0 and os_.sound(0xcd, in_deff=90))])
         info = os_.display.media.get(90)
         os_.task_start(0x52, round(info.seconds / TICK) if info else 0)
 

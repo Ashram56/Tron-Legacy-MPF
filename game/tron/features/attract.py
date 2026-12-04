@@ -17,7 +17,7 @@ CHASE_SECONDS = 29.885      # phase 1 (1,860 ticks at 16.0 ms, plus the task sta
 GROUP_SECONDS = 1.536       # one phase-2 group (96 ticks at 16.0 ms)
 GROUPS = 24
 FLASH_SECONDS = 8.033       # phase 3 (500 ticks)
-ATTRACT_TICK = 0.016
+from tron.tick import TICK as ATTRACT_TICK
 OS_LAMPS = (65, 66)         # lamps 0x36f64 / 0x36f65 (start buttons), left to the OS
 
 

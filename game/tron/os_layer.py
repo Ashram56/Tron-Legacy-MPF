@@ -3,7 +3,7 @@
 MPF owns the hardware: switches, ball devices, the trough, players and turn order. This layer adds
 the ROM's own semantics on top (see assets/rules/modes/game_flow.md and switches_and_shots.md):
 
-- ROM tasks: named timers counted in 16.26 ms ticks (task ids are the ROM's, for cross-reference).
+- ROM tasks: named timers counted in 16.0 ms ticks (task ids are the ROM's, for cross-reference).
 - Game flags, audits, adjustments (operator settings by ROM number) and the trace log.
 - score_add (nothing while tilted or out of game), valid playfield, ball save, tilt, extra ball,
   the end-of-ball sequence with the bonus, and game over.
@@ -22,7 +22,7 @@ from mpf.core.custom_code import CustomCode
 from tron.trace import Trace
 from tron.rom_rng import RomRandom
 
-TICK = 0.01626          # seconds per ROM tick in play (game_flow.md section 0)
+from tron.tick import TICK   # seconds per ROM tick in play (IO ISR 0x12070: 0x40 x 250 us, assets/io/bus/timing_recompute.md)
 SECOND = 62             # ticks the ROM treats as one second
 START_HOLD_TICKS = 62   # adj 36 GAME RESTART: START held this long (timer 4, 0x3e ticks)
 
@@ -74,6 +74,8 @@ START_LAMP = 65              # DAT_00036f64
 EB_LAMP = 37                 # DAT_00036f61
 SPECIAL_LAMP = 8            # DAT_00039178: the special insert, the left outlane (switches_and_shots.md 8)
 SPECIAL_OVER_LIMIT_SCORE = 5000000
+# ROM device table 0x040e41f4 (0x24 bytes a device): {MPF device: (device number, eject tries before FUN_0001c264 flags it, name from its language table)}
+DEVICE_EJECT_RETRIES = {"bd_shooter_lane": (2, 30, "AUTO PLUNGER"), "bd_vuk": (3, 12, "VIDEO GAME VUK")}
 LOST_BALL_SEARCH = 5        # ball_search_start(5) with adj 63 LOST BALL RECOVERY: a lost ball is fed [0x0001f79c]
 COINDOOR_SAVE_TICKS, COINDOOR_GRACE_TICKS = 0x138, 0xbb     # coin door opened in play, adj 41 [0x0001ff74]
 POWER_OFF_DEFF = 4          # "50V / 20V DISABLED / CLOSE COIN DOOR ..." while the door is open [0x01036f1c]
@@ -182,6 +184,7 @@ class TronOS(CustomCode):
         self._mb_balls = 0          # balls requested from the running multiball task (rom_balls_in_play)
         self.rules = []
         self._refresh_pending = False
+        self.rules_ran_at = -1.0
         self._score_pending = {}
         self.forced = {}             # name -> list of forced pick results (tests)
         # deff id -> function returning the values the deff's code reads from RAM each frame (timers,
@@ -196,6 +199,7 @@ class TronOS(CustomCode):
         self._search_handle = None
         self._search_at = 0.0
         self.ball_search_count = 0
+        self.device_malfunction = set()      # devices FUN_0001c264 flagged (_eject_failed)
         self.ball_held = False       # a ball sits in the VUK waiting for its kickout
         self.ball_validated = False  # the playfield was validated on this ball (base music 0x01b)
         self.vuk_ejecting = False    # VUK eject not yet confirmed by a playfield switch (no ball search)
@@ -245,6 +249,8 @@ class TronOS(CustomCode):
         ev.add_handler("tron_vuk_release", self._vuk_eject_confirmed, unconfirmed=True)
         ev.add_handler("balldevice_bd_vuk_ball_eject_success", self._vuk_eject_confirmed)
         ev.add_handler("balldevice_bd_shooter_lane_ejecting_ball", self._shooter_ejecting)
+        for name in DEVICE_EJECT_RETRIES:
+            ev.add_handler("balldevice_{}_ball_eject_failed".format(name), self._eject_failed, device=name)
         sw = self.machine.switch_controller
         sw.add_switch_handler("s_coin", lambda: self.credit_model.coin("s_coin"))
         sw.add_switch_handler("s_start_button", self._start_held, ms=START_HOLD_TICKS * TICK * 1000)
@@ -411,6 +417,7 @@ class TronOS(CustomCode):
                     self.leff_start(rule[1], loop=True)
             return
         self._refresh_pending = False
+        self.rules_ran_at = self.machine.clock.get_time()
         if self.game and self.state & ST_TILT:
             return          # FUN_000196e4: a rule runs only when gf_state is 0 or matches its mode mask
         if self.display.task_running(0x97):
@@ -571,6 +578,11 @@ class TronOS(CustomCode):
         """Logged like the ROM's call; returns False when a higher-priority leff keeps the outputs.
         lamp: the lamp (number, light name or tag, or a list) a token effect draws (lamps.py)."""
         self.trace.log("leff_start", id=leff_id)
+        if not self.leffs.blocked(leff_id):
+            for victim in self.leffs.outranked_running(leff_id):      # 0x87ac: lower priority on the same lamps
+                self.leff_stop(victim)
+                if victim not in self.leffs.pending:
+                    self.leffs.pending.append(victim)                 # the rule that owns it starts it again
         if not self.leffs.start(leff_id, loop, lamp):
             return False
         self.machine.events.post("tron_leff_{}".format(leff_id))
@@ -1110,6 +1122,17 @@ class TronOS(CustomCode):
     def _start_blink(self, on):
         (self.lamps.lamp_on if on else self.lamps.lamp_off)(START_LAMP)
         self.task_start(0x2d, 8, lambda: self._start_blink(not on))
+
+    def _eject_failed(self, device=None, num_attempts=0, **kwargs):
+        """The ROM's device task FUN_0001c264 [0x0001c264]: a device that has failed `retries` ejects in a row (table at 0x040e41f4 + dev * 0x24,
+        byte +0x22: 30 for the AUTO PLUNGER, 12 for the VIDEO GAME VUK) is flagged as malfunctioning (word +0xc bit 0, ball_dev_call event 1) and
+        the OPERATOR ALERT deff 12 (deff_012_operator_alert 0x010350e8) starts with the device's number: OPERATOR ALERT! / the device's name /
+        DEVICE MALFUNCTION, 312 ticks."""
+        dev, retries, name = DEVICE_EJECT_RETRIES[device]
+        if num_attempts >= retries and device not in self.device_malfunction:
+            self.device_malfunction.add(device)
+            self.trace.log("device_malfunction", device=dev)
+            self.deff_start(12, device=name)
 
     def _vuk_eject_confirmed(self, unconfirmed=False, **kwargs):
         """The VUK device task runs from the release until MPF confirms the eject (a playfield switch or
@@ -1725,6 +1748,8 @@ class TronOS(CustomCode):
         deff_wait = self.display.eob_wait_ticks()    # end_of_ball [0x00020764] waits for a running deff task (flag 0x2000)
         self.display.clear()
         self.hook("ball_end")                        # event 0x1d: every mode stops
+        # a mode's TOTAL deff started by that event is a flag-0x2000 task too: the end of ball sleeps while it runs [0x00020764]
+        deff_wait = max(deff_wait, self.display.eob_wait_ticks())
         for flipper in self.machine.flippers.values():
             flipper.disable()
         if not self.hook("slammed"):                 # the slam reset never reaches the end of ball [0x00023e18]

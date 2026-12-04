@@ -4,7 +4,7 @@ from tests.tron_test import TronTestCase
 import os
 import unittest
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-TICK = 0.01626
+TICK = 0.016
 
 
 class TestDeffVariants(TronTestCase):
