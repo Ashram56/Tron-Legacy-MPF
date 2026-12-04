@@ -6,6 +6,7 @@ doubles every score through the OS score event hook (event 0x4c). A ZEN charge (
 hook zen_use_charge) turns a new letter into a TRON completion.
 """
 from tron.features import Feature
+from tron.tick import TICK
 
 ORDER = 30
 TRON_ITEM = 8
@@ -219,7 +220,11 @@ class TronTargets(Feature):
         self._timer_start(award)
         os_.sound(call)
         os_.score_add(22000)
-        os_.deff_start(112, award=award, screen={1: 0, 2: 1, 4: 2}.get(award, 0))
+        # deff 112 [0x0100d108] calls snd_play(0x100 | 0x102 | 0x104) at tick 82 of its run (1280 ms) by its argument (1 / 2 / 4:
+        # assets/rom_data/deffs/deff_calls.csv, os_deff_calls.py --set 0x30=K; FUN_0100cf94 / 0x0100cbac / 0x0100cdc8 loops at index 0x14)
+        voice = {1: 0x100, 2: 0x102, 4: 0x104}[award]
+        os_.deff_start(112, award=award, screen={1: 0, 2: 1, 4: 2}.get(award, 0),
+                       sounds=[(80 * TICK, lambda: os_.sound(voice, in_deff=112))])
         pd.tron_running |= award
         os_.hook("item_light", TRON_ITEM)
         pd.tron_started_set |= award
