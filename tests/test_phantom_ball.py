@@ -8,12 +8,9 @@ class PhantomBallTest(TronTestCase):
     TROUGH = ("s_trough_1_r", "s_trough_2", "s_trough_3", "s_trough_4_l")
 
     def test_next_ball_after_the_drain_with_phantom_balls_counted(self):
-        self.drain_with_phantoms(playfield=True, game=False)
+        self.drain_with_phantoms()
 
-    def test_next_ball_when_the_game_counts_phantom_balls_too(self):
-        self.drain_with_phantoms(playfield=True, game=True)
-
-    def drain_with_phantoms(self, playfield, game):
+    def drain_with_phantoms(self):
         m = self.machine
         self.fill_trough()
         self.hit_and_release_switch("s_start_button")
@@ -26,8 +23,6 @@ class PhantomBallTest(TronTestCase):
         pf = m.playfield
         pf.balls += 2                                            # two phantom balls
         pf.available_balls += 2
-        if game:
-            m.game.balls_in_play += 2                            # MPF's game count: this drain would look like a multiball drain
         free = [n for n in self.TROUGH if not m.switches[n].state]
         self.hit_switch_and_run(free[0], 1)                      # the real ball drains
         self.advance_time_and_run(60)

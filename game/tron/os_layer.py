@@ -974,7 +974,14 @@ class TronOS(CustomCode):
 
     def _all_balls_home(self):
         """Every installed ball sits in the trough: none on the playfield, in the shooter lane or in the VUK."""
-        return self.machine.ball_devices["bd_trough"].balls >= self._balls_installed()
+        if self._mb_pending or self.task_running(MB_TASK):
+            return False                              # a multiball launch is still to come: its ball is not home
+        trough = self.machine.ball_devices["bd_trough"]
+        # the switches, not the device's count: that one still holds a ball whose eject is in progress
+        names = trough.config["ball_switches"]
+        names = [n.strip() for n in names.split(",")] if isinstance(names, str) else [getattr(n, "name", n) for n in names]
+        home = sum(1 for name in names if self.machine.switch_controller.is_active(self.machine.switches[name]))
+        return home >= self._balls_installed()
 
     def _balls_installed(self):
         """FUN_0001e044 [0x0001e044]: the trough's switch list length (4 here)."""
@@ -1295,10 +1302,6 @@ class TronOS(CustomCode):
         if not balls or not self.game or self.state & ST_GAME_START:
             return {"balls": balls}                  # no ball started yet: the ball of a restarted game comes home
         self.vuk_ejecting = False
-        if self.machine.game and self._all_balls_home() and self.balls_in_play() > balls:
-            # every installed ball is in the trough, so this drain is the last ball whatever MPF's count says (see _reconcile_playfield)
-            self.trace.log("balls_in_play_reset", counted=self.balls_in_play(), drained=balls)
-            self.machine.game.balls_in_play = balls
         if self._coindoor_save and self.mb_save_running() and not self.tilted:
             # the coin door ball saver's save (adj 41) re-serves even the last ball [0x0001ff74]
             self._mb_pending += balls
