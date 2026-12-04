@@ -326,7 +326,10 @@ class LightCycle(Feature):
         os_ = self.os
         if os_.state & 0x310 or not self.total:
             return
-        os_.deff_start(90, total=self.total)
+        # deff 90 [0x0101a95c] ends with `if (FUN_0000c6d4(0x14)) snd_play(0xcd)` before its 10-tick hold: a 20 percent draw at tick 188 of its run
+        # (assets/rom_data/deffs/deff_runs.csv: hold from 188), i.e. 186 ticks after it starts
+        os_.deff_start(90, total=self.total,
+                       sounds=[(186 * TICK, lambda: os_.pick("deff_90_voice", [20, 80]) == 0 and os_.sound(0xcd, in_deff=90))])
         info = os_.display.media.get(90)
         os_.task_start(0x52, round(info.seconds / TICK) if info else 0)
 

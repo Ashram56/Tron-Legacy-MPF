@@ -97,6 +97,9 @@ def forced_picks(name):
     lefts = sorted({e["t"] for e in evs if e.get("ev") == "task_start" and e.get("task") == "0x37"})
     forced["insult"] = [0 if any(n.get("ev") == "sound" and n.get("call") == "0x129" and 0 <= n["t"] - t < 0.1
                                  for n in evs) else 1 for t in lefts]
+    # deff 90's closing voice 0x0cd: FUN_0000c6d4(0x14), 20 percent (the reference run's draw: the sound is there or not)
+    forced["deff_90_voice"] = [0 if any(n.get("ev") == "sound" and n.get("call") in ("0x0cd", "0xcd") and 0 <= n["t"] - e["t"] < 4
+                                        for n in evs) else 1 for e in evs if e.get("ev") == "deff_start" and e.get("id") == 90]
     for deff_id, (stop_ev, stop_id) in CLIP_DEFFS.items():
         forced["deff_{}_seconds".format(deff_id)] = clip_lengths(evs, deff_id, stop_ev, stop_id)
     forced.update(forced_samples(evs))
