@@ -88,6 +88,22 @@ def _code_sounds(pkg):
     return out
 
 
+def _code_tubes(pkg):
+    """{deff: [(offset s, tube show)]} of the tube_show_start calls (not the default show 1) in each deff's own run (deff_calls.csv, `deff_runs.csv`
+    length): the calls past the run's end belong to the attract tasks the harness leaves running, not to the deff."""
+    base = os.path.join(os.path.dirname(pkg), "rom_data", "deffs")
+    ends = _code_run_ticks(pkg)
+    out = {}
+    path = os.path.join(base, "deff_calls.csv")
+    if os.path.exists(path):
+        with open(path, encoding="utf-8") as f:
+            for row in csv.DictReader(f):
+                deff_id, tick = int(row["deff"]), int(row["tick"]) - START_TICKS
+                if row["call"] == "tube_show_start" and int(row["r0"], 16) != 1 and tick <= ends.get(deff_id, 1 << 30):
+                    out.setdefault(deff_id, []).append((tick * TICK, int(row["r0"], 16)))
+    return out
+
+
 def load(assets_dir):
     pkg = os.path.join(assets_dir, "mpf_package")
     table = {}
@@ -113,6 +129,10 @@ def load(assets_dir):
         if deff_id in table and deff_id not in RUN_DEPENDS_ON_STATE and deff_id not in VARIANT_DEFFS \
                 and len(sounds) >= len(table[deff_id].sounds):
             table[deff_id].sounds = sounds
+    # tube shows: the ROM's own run in place of timing.json's `light_effects` (the same shows at the same offsets, checked 2026-12-04)
+    for deff_id, tubes in _code_tubes(pkg).items():
+        if deff_id in table and (table[deff_id].tubes or deff_id not in RUN_DEPENDS_ON_STATE):
+            table[deff_id].tubes = tubes
     with open(os.path.join(pkg, "lamp_effects.csv"), encoding="utf-8") as f:
         for row in csv.DictReader(f):
             for m in re.finditer(r"effect (\d+) \(deff_", row["started_by"]):
