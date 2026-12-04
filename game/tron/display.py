@@ -191,6 +191,8 @@ class Display:
         else:       # a random-clip deff: the sound calls of the pick's own run (variant_calls.csv), else the deff's list
             events = [(t, "sound", c) for t, c in (pick_sounds if pick_sounds is not None else info.sounds) if not seconds or t < seconds]
         tubes = info.tubes
+        if deff_id == 115 and sounds is None and pick_sounds is None:
+            events = events[:1]             # snd_play2 0x109 once, at tick 0 (deff_calls.csv; the capture heard two runs back to back)
         if deff_id == 115:
             tubes = sorted(tubes)[:1]       # deff_115 [0x010270a4] starts tubeshow_067 once (0x010270d8); its capture holds two runs back to back
         events += [(t, "tube", n) for t, n in tubes if not seconds or t < seconds]
