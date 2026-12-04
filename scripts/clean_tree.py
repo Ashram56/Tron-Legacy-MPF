@@ -40,8 +40,9 @@ def ignored(root, rels):
     if not rels:
         return set()
     try:
-        out = subprocess.run(["git", "check-ignore", "--stdin"], cwd=root, input="\n".join(r + "/" for r in rels),
-                             capture_output=True, text=True).stdout
+        # bytes, not text: on Windows text mode turns \n into \r\n and git then matches no path (every folder looked unignored)
+        out = subprocess.run(["git", "check-ignore", "--stdin"], cwd=root, input="\n".join(r + "/" for r in rels).encode(),
+                             capture_output=True).stdout.decode(errors="replace")
     except OSError:
         return set(rels)  # without git, touch nothing
     return {line.rstrip("/") for line in out.splitlines() if line.strip()}

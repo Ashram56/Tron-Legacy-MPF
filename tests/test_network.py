@@ -432,7 +432,8 @@ class TestScorbit(ScorbitCase):
         # the SDK stores the cabinet's device key through the game (owner-only file, git-ignored data/)
         values["save_key_callback"]("device-key")
         self.assertEqual("device-key", values["load_key_callback"]())
-        self.assertEqual(0o600, os.stat(os.path.join(self.tmp, "key.txt")).st_mode & 0o777)
+        if os.name != "nt":  # Windows has no POSIX file modes
+            self.assertEqual(0o600, os.stat(os.path.join(self.tmp, "key.txt")).st_mode & 0o777)
 
     def test_game_scores_ball_player_modes(self):
         self.tron.adj[31] = 2                              # 2 balls per game
@@ -616,7 +617,8 @@ class TestScorbitOff(ServiceCase):
             f.write("[scorbit]\nprovider=p\n")
         os.chmod(path, 0o644)
         self.assertEqual("p", scorbit.load_config(game)["provider"])
-        self.assertEqual(0o600, os.stat(path).st_mode & 0o777)
+        if os.name != "nt":  # Windows has no POSIX file modes
+            self.assertEqual(0o600, os.stat(path).st_mode & 0o777)
 
     def test_public_config_has_no_credentials(self):
         cfg = scorbit.load_config(game_dir=tempfile.mkdtemp())

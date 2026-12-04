@@ -51,6 +51,7 @@ class TestDmdOut(unittest.TestCase):
         self.assertEqual(dmd_out.detect(), "")
 
 
+    @unittest.skipIf(os.name == "nt", "Windows has no native DMD tool (_tool returns None by design)")
     def test_a_bundle_never_compiles_the_tools(self):
         """Without a .git folder (a bundle) the tools are only the ones built offline for this CPU; a development checkout builds."""
         import tempfile
