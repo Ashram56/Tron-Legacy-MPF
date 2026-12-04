@@ -680,3 +680,28 @@ class TestRegressions(Bench):
                 break
             self.press("s_service_back")
         self.wait(2)
+
+
+class TestFullGames(Bench):
+    """Every drain is followed by the next ball (Vincent's test on the MPF Monitor, 2026-12-04: "ball drained" and no ball served): whole games,
+    each ball validated, scoring and drained, one to three players, the ball saves left to run (natural) or ended."""
+
+    def play(self, players, natural):
+        self.start_game(players=players)
+        seen = []
+        while self.machine.game:
+            seen.append((self.machine.game.player.number, self.machine.game.player.ball))
+            self.validate()
+            self.shots("left_orbit", "right_orbit")
+            self.end_ball(natural=natural, timeout=240.0)
+        self.assertEqual([(p, b) for b in (1, 2, 3) for p in range(1, players + 1)], seen)
+        self.assertEqual(4, self.table.trough, "the four balls are home")
+
+    def test_one_player_three_balls(self):
+        self.play(1, natural=False)
+
+    def test_two_players_three_balls_each(self):
+        self.play(2, natural=False)
+
+    def test_three_players_with_the_ball_saves_running(self):
+        self.play(3, natural=True)

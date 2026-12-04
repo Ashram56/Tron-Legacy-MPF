@@ -200,3 +200,7 @@ sos_stages_4_to_8 re-measured 2026-11-28 (`tests.scenario` then `trace_check.py 
 
 The jackpot points of deffs 48, 49, 87-89 and the count of deff 111 blink in black over the dimmed picture (`palette_fill(pal, 0, 1, 15)` on odd 4 / 6-tick frames, 0x01008920, 0x01008c1c, 0x01019e74, 0x01021bac), they
 were hidden before; the text of Portal deffs 142 and 143 starts with the held picture (0x01030504, 0x010307c4: 1715 and 4312 ms), 140 with the 67th bitmap (2209 ms). `scripts/rom_layout.py`; `docs/dmd_conformance.md`.
+
+## Ball count reconciliation after a drain (2026-12-04)
+
+MPF keeps its own ball counts (`playfield.balls`, `available_balls`); the ROM derives balls in play from the balls installed minus the balls in the devices (0x0001e4a8, `balls_count_all` 0x0001bd18). A switch event that MPF's virtual platform takes for a returned ball (a click on `s_shooter_lane` in the Monitor while a ball is in play) leaves phantom balls in MPF's playfield count, so the next ball waits for ever ("Playfields still contain balls. Waiting for those to drain"). Port: when every installed ball sits in the trough (trough switches, no multiball launch pending), `_ball_ending_done` resets the playfield counts (trace `playfield_count_reset`), as the ROM's count would. Tests: `tests/test_phantom_ball.py`, `tests/bench/test_game_flow.py::TestFullGames`.
