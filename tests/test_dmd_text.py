@@ -106,8 +106,8 @@ if __name__ == "__main__":
 
 
 # Deffs whose text the rules never draw: their fonts come from per-language tables or lists the package
-# lacks (deff 3 technician alert, 12 message, 16 tournament game, 45 the Light Cycle maze video mode).
-NEVER_STARTED = {3, 12, 16, 45}
+# lacks (deff 3 technician alert, 16 tournament game, 45 the Light Cycle maze video mode).
+NEVER_STARTED = {3, 16, 45}
 
 
 class TestDmdFonts(unittest.TestCase):

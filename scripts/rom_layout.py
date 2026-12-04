@@ -260,7 +260,11 @@ def text_ms(deff_id, rng, default):
 
 
 TICK_MS = 16.0       # ROM tick: the IO ISR 0x12070 (250 us) counts 0x40 interrupts per OS tick (assets/io/bus/timing_recompute.md); 15.41 was measured on emulator captures
-OVERRIDES = {38: {"MATCH": {"font": 37, "x": 127, "y": 7, "flags": 4, "source": "rom",
+OVERRIDES = {12: {"OPERATOR ALERT!": {"font": 8, "x": 64, "y": 9, "flags": 2, "source": "rom"},
+                  # deff_012_operator_alert 0x010350e8: the rows are computed (iVar4 + font height 8 ...): 9, 18, 27 in the replay; "%s" is the device's name in font 6
+                  "%s": {"font": 6, "x": 64, "y": 18, "flags": 2, "source": "rom"},
+                  "DEVICE MALFUNCTION": {"font": 8, "x": 64, "y": 27, "flags": 2, "source": "rom"}},
+             38: {"MATCH": {"font": 37, "x": 127, "y": 7, "flags": 4, "source": "rom",
                             "hide_after_frame": 30, "step_frames": 2,
                             "level_steps": [0, 1, 2, 3, 4, 5, 6, 7, 12, 13, 14, 15]},
                   "%,02lu": {"show_after_frame": 64}},
@@ -310,9 +314,9 @@ OVERRIDES = {38: {"MATCH": {"font": 37, "x": 127, "y": 7, "flags": 4, "source": 
              143: {"SUPER": {"show_after_ms": 4240}, "JACKPOT": {"show_after_ms": 4240},
                    "%,02lu": {"show_after_ms": 4240, "blink_ms": 49, "blink_dark": True}},
              # deffs 10, 15, 17 (the credits screens): the credit text on the upper row, the prompt on the lower one blinking
-             # 15 ticks on, 15 off from the start (msg 0x2fe at font 10, y 0x19 in the replay; the credit row is checked by the code run frames, S10)
-             **{d: {"%s": {"font": 10, "x": 84, "y": 12, "flags": 2, "source": "rom (code run frames)"},
-                    "%-s": {"font": 10, "x": 84, "y": 25, "flags": 2, "source": "rom (code run frames)", "blink_ticks": 15}}
+             # 15 ticks on, 15 off from the start (msg 0x2fe at font 10, y 0x19 in the replay; text_draw_str font 10 x 84 y 12 and 25: os_deff_calls --text, 0x28f74)
+             **{d: {"%s": {"font": 10, "x": 84, "y": 12, "flags": 2, "source": "rom"},
+                    "%-s": {"font": 10, "x": 84, "y": 25, "flags": 2, "source": "rom", "blink_ticks": 15}}
                 for d in (10, 15, 17)},
              # deff 40 (0x0100f604): "YOU'RE UP" drawn on every other 6-tick step
              40: {"YOU'RE UP": {"blink_ticks": 6}},
@@ -381,7 +385,7 @@ OVERRIDES = {38: {"MATCH": {"font": 37, "x": 127, "y": 7, "flags": 4, "source": 
 GRAPHICS_END = {38: 64}
 # Effects whose picture is cleared at this time, the points staying on black (deff 73: after its 13 clip frames, see OVERRIDES; the last frame, 1740 ms in
 # timing.json because it runs to the end of the capture, is on for one frame time)
-CLEAR_AT_MS = {73: 13 * 3 * 16, 112: 1410}
+CLEAR_AT_MS = {73: 13 * 3 * 16, 112: 24 * 4 * 16}
 # Effects whose bitmap frames have a full-white area reaching the picture's edge that the ROM leaves undrawn (deff 108: the text shows
 # through), and whose bitmap the ROM draws after its text (the clip covers the text where it is drawn)
 OPEN_WHITE = {108}
@@ -389,15 +393,16 @@ TEXT_UNDER_CLIP = {108, 83, 78}
 # ... and whose bitmap the ROM draws over the status panel too (deff 108: bitmap_draw_masked from x 0 after the panel; the Recognizer
 # crosses the scores)
 CLIP_OVER_PANEL = {108}
-# Effects whose pictures use a level the ROM shows as another (PinMAME capture; {deff: {level in the picture: level shown}})
+# Effects whose pictures use a level the ROM shows as another ({deff: {level in the picture: level shown}}), from the palette the code builds:
+# 65: palette_fill(pal, 0, 1, 1) in deff_065_quorra_multiball (0x0101de30) sets slot 1 to 0; 112:
 LEVEL_MAP = {65: {1: 0}, 112: {15: 1}}   # 112: the TRON outline through palette slot 15 -> 1 (deff_112_super)
-# Effects whose picture goes dim when their text comes (PinMAME capture): from this time every lit dot of the picture is level 1
+# Effects whose picture goes dim when their text comes (times from the code's frame sums and replay ticks above): from this time every lit dot of the picture is level 1
 # (deff 48: the last clip frame, silhouetted, under the text at 1410 ms). The jackpot effects switch at the start of their last
 # graphics frame + 35 ms, a little before their last sound call (timing.json); their text and points come at the same time.
 # Effects whose film clip the ROM picks (at random, or by the Light Cycle level: 87-89, table 0x040d3084) and whose text loop starts when the clip ends (deff_048 0x01008920: the clip
 # function of table 0x040d2804 returns its last bitmap, drawn dimmed under the text): each clip dims and shows its text at its own end
 CLIP_END_TEXT = {48, 49, 87, 88, 89, 97, 111}
-DIM_AFTER_MS = {97: text_ms(97, 0, 640), 142: 1680, 111: text_ms(111, 3, 1960), 48: text_ms(48, 9, 1410), 49: text_ms(49, 5, 1865), 87: snd_ms(87, 1, 1235), 88: snd_ms(88, 1, 1473), 89: snd_ms(89, 1, 983)}
+DIM_AFTER_MS = {97: text_ms(97, 0, 640), 142: 0, 111: text_ms(111, 3, 1960), 48: text_ms(48, 9, 1410), 49: text_ms(49, 5, 1865), 87: snd_ms(87, 1, 1235), 88: snd_ms(88, 1, 1473), 89: snd_ms(89, 1, 983)}
 # Effects that draw one of several screens on the same rows, picked by the deff's arguments (the event
 # arg `screen`, tron/rom_text.gd): {deff: {line: screens it shows on}}; other lines show on every
 # screen. Lines of different screens may overlap; the rules pass `screen`.
@@ -602,10 +607,11 @@ OVERRIDES[25] = {t: {"font": f, "x": 84, "y": y, "flags": 2, "source": "rom"}
 # screen 0, 1, 2): the TRON outline with the award's two words lit on frames 2-3 of every 4 (24 frames of 4 ticks), then the
 # second screen (FUN_0100cab4 / cccc / cee8): its title at level 4 (palette slot 15 -> 4), its value held 12 + 3 ticks, then
 # shown on even frames of 3 ticks (43 frames)
-_P112 = 1410        # 24 frames of 4 ticks, measured on the capture (its ticks run a little short)
+_P112 = 24 * 4 * round(TICK_MS)    # deff_112_super 0x0100d108: 24 frames of 4 ticks, then the score screen (replay: SUPER POPS at ticks 8-16 / 24-32 ..., ALL SCORES at 96)
 SCREENS[112] = {0: (1,), 1: (1,), 2: (0,), 3: (0,), 4: (2,), 5: (2,), 6: (0,), 7: (0,), 8: (1,), 9: (1,), 10: (2,), 11: (2,)}
-OVERRIDES[112] = {**{t: {"show_after_ms": 140, "blink_ms": 127, "hide_after_ms": _P112}
+OVERRIDES[112] = {**{t: {"show_after_ms": 8 * round(TICK_MS), "blink_ms": 8 * round(TICK_MS), "hide_after_ms": _P112}
                      for t in ("SUPER", "POPS", "DOUBLE", "SCORING", "SPINNERS")},
                   **{t: {"show_after_ms": _P112, "level_steps": [4], "step_ms": 10 ** 6}
                      for t in ("ALL SCORES", "POPS SCORE", "SPINNERS SCORE")},
-                  **{t: {"show_after_ms": _P112, "blink_ms": 50, "blink_after_ms": 1640} for t in ("DOUBLED", "3X")}}
+                  **{t: {"show_after_ms": _P112, "blink_ms": 3 * round(TICK_MS), "blink_after_ms": _P112 + 20 * round(TICK_MS)}
+                     for t in ("DOUBLED", "3X")}}   # FUN_00027acc(0xc) holds 20 ticks before the blink (replay: "3X" drawn at 96, 116, 122 ...)

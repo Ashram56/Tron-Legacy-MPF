@@ -74,6 +74,8 @@ START_LAMP = 65              # DAT_00036f64
 EB_LAMP = 37                 # DAT_00036f61
 SPECIAL_LAMP = 8            # DAT_00039178: the special insert, the left outlane (switches_and_shots.md 8)
 SPECIAL_OVER_LIMIT_SCORE = 5000000
+# ROM device table 0x040e41f4 (0x24 bytes a device): {MPF device: (device number, eject tries before FUN_0001c264 flags it, name from its language table)}
+DEVICE_EJECT_RETRIES = {"bd_shooter_lane": (2, 30, "AUTO PLUNGER"), "bd_vuk": (3, 12, "VIDEO GAME VUK")}
 LOST_BALL_SEARCH = 5        # ball_search_start(5) with adj 63 LOST BALL RECOVERY: a lost ball is fed [0x0001f79c]
 COINDOOR_SAVE_TICKS, COINDOOR_GRACE_TICKS = 0x138, 0xbb     # coin door opened in play, adj 41 [0x0001ff74]
 POWER_OFF_DEFF = 4          # "50V / 20V DISABLED / CLOSE COIN DOOR ..." while the door is open [0x01036f1c]
@@ -197,6 +199,7 @@ class TronOS(CustomCode):
         self._search_handle = None
         self._search_at = 0.0
         self.ball_search_count = 0
+        self.device_malfunction = set()      # devices FUN_0001c264 flagged (_eject_failed)
         self.ball_held = False       # a ball sits in the VUK waiting for its kickout
         self.ball_validated = False  # the playfield was validated on this ball (base music 0x01b)
         self.vuk_ejecting = False    # VUK eject not yet confirmed by a playfield switch (no ball search)
@@ -246,6 +249,8 @@ class TronOS(CustomCode):
         ev.add_handler("tron_vuk_release", self._vuk_eject_confirmed, unconfirmed=True)
         ev.add_handler("balldevice_bd_vuk_ball_eject_success", self._vuk_eject_confirmed)
         ev.add_handler("balldevice_bd_shooter_lane_ejecting_ball", self._shooter_ejecting)
+        for name in DEVICE_EJECT_RETRIES:
+            ev.add_handler("balldevice_{}_ball_eject_failed".format(name), self._eject_failed, device=name)
         sw = self.machine.switch_controller
         sw.add_switch_handler("s_coin", lambda: self.credit_model.coin("s_coin"))
         sw.add_switch_handler("s_start_button", self._start_held, ms=START_HOLD_TICKS * TICK * 1000)
@@ -1106,6 +1111,17 @@ class TronOS(CustomCode):
     def _start_blink(self, on):
         (self.lamps.lamp_on if on else self.lamps.lamp_off)(START_LAMP)
         self.task_start(0x2d, 8, lambda: self._start_blink(not on))
+
+    def _eject_failed(self, device=None, num_attempts=0, **kwargs):
+        """The ROM's device task FUN_0001c264 [0x0001c264]: a device that has failed `retries` ejects in a row (table at 0x040e41f4 + dev * 0x24,
+        byte +0x22: 30 for the AUTO PLUNGER, 12 for the VIDEO GAME VUK) is flagged as malfunctioning (word +0xc bit 0, ball_dev_call event 1) and
+        the OPERATOR ALERT deff 12 (deff_012_operator_alert 0x010350e8) starts with the device's number: OPERATOR ALERT! / the device's name /
+        DEVICE MALFUNCTION, 312 ticks."""
+        dev, retries, name = DEVICE_EJECT_RETRIES[device]
+        if num_attempts >= retries and device not in self.device_malfunction:
+            self.device_malfunction.add(device)
+            self.trace.log("device_malfunction", device=dev)
+            self.deff_start(12, device=name)
 
     def _vuk_eject_confirmed(self, unconfirmed=False, **kwargs):
         """The VUK device task runs from the release until MPF confirms the eject (a playfield switch or
