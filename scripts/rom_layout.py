@@ -260,7 +260,7 @@ def text_ms(deff_id, rng, default):
 
 
 TICK_MS = 16.0       # ROM tick: the IO ISR 0x12070 (250 us) counts 0x40 interrupts per OS tick (assets/io/bus/timing_recompute.md); 15.41 was measured on emulator captures
-OVERRIDES = {38: {"MATCH": {"font": 37, "x": 127, "y": 7, "flags": 4, "source": "rom+capture",
+OVERRIDES = {38: {"MATCH": {"font": 37, "x": 127, "y": 7, "flags": 4, "source": "rom",
                             "hide_after_frame": 30, "step_frames": 2,
                             "level_steps": [0, 1, 2, 3, 4, 5, 6, 7, 12, 13, 14, 15]},
                   "%,02lu": {"show_after_frame": 64}},
@@ -289,7 +289,7 @@ OVERRIDES = {38: {"MATCH": {"font": 37, "x": 127, "y": 7, "flags": 4, "source": 
              # deffs 58, 59, 60 (End of Line jackpots): the points alternate shown / hidden every 6-tick frame, shown first (21 frames)
              **{d: {"%,02lu": {"blink_ms": 97, "blink_dark": True}} for d in (58, 59, 60)},
              # deff 144 (deff_144_portal_bonus_award): the points alternate shown / hidden every 3-tick frame, shown first (41 frames)
-             144: {"%,02lu": {"blink_ms": 48.5, "blink_dark": True}},
+             144: {"%,02lu": {"blink_ms": 3 * TICK_MS, "blink_dark": True}},
              # deff 108 (FUN_01020388 ...): "%u MORE" lit on frames 0-1 of every 4 (3-tick frames, frame & 2 picks the black palette:
              # nothing drawn, the clip's picture shows where the text was), with the clip's pictures
              108: {"%u MORE": {"blink_frames": 2}},
@@ -310,9 +310,9 @@ OVERRIDES = {38: {"MATCH": {"font": 37, "x": 127, "y": 7, "flags": 4, "source": 
              143: {"SUPER": {"show_after_ms": 4240}, "JACKPOT": {"show_after_ms": 4240},
                    "%,02lu": {"show_after_ms": 4240, "blink_ms": 49, "blink_dark": True}},
              # deffs 10, 15, 17 (the credits screens): the credit text on the upper row, the prompt on the lower one blinking
-             # 15 ticks on, 15 off from the start (PinMAME capture, rows 5-12 and 18-25 of the right part)
-             **{d: {"%s": {"font": 10, "x": 84, "y": 12, "flags": 2, "source": "capture"},
-                    "%-s": {"font": 10, "x": 84, "y": 25, "flags": 2, "source": "capture", "blink_ticks": 15}}
+             # 15 ticks on, 15 off from the start (msg 0x2fe at font 10, y 0x19 in the replay; the credit row is checked by the code run frames, S10)
+             **{d: {"%s": {"font": 10, "x": 84, "y": 12, "flags": 2, "source": "rom (code run frames)"},
+                    "%-s": {"font": 10, "x": 84, "y": 25, "flags": 2, "source": "rom (code run frames)", "blink_ticks": 15}}
                 for d in (10, 15, 17)},
              # deff 40 (0x0100f604): "YOU'RE UP" drawn on every other 6-tick step
              40: {"YOU'RE UP": {"blink_ticks": 6}},
@@ -321,14 +321,14 @@ OVERRIDES = {38: {"MATCH": {"font": 37, "x": 127, "y": 7, "flags": 4, "source": 
              # FUN_010323d0's screen: SCORE in a fitted font (17) centred on the rows, ALL TARGETS above
              # and the points below in a font of table 0x040d6f8c (10) at palette level 4. Fonts and the
              # end of the wipe (1690 ms) read off the capture.
-             94: {"FAST SCORING": {"font": 34, "x": 84, "y": 30, "flags": 2, "source": "rom+capture",
+             94: {"FAST SCORING": {"font": 34, "x": 84, "y": 30, "flags": 2, "source": "rom",
                                    "blink_ticks": 8, "show_after_ms": round(8 * TICK_MS),
                                    "hide_after_ms": round(96 * TICK_MS)},
-                  "ALL TARGETS": {"font": 10, "x": 84, "y": 8, "flags": 2, "source": "rom+capture",
+                  "ALL TARGETS": {"font": 10, "x": 84, "y": 8, "flags": 2, "source": "rom",
                                   "show_after_ms": 1690, "level_steps": [4], "step_ms": 10 ** 6},
-                  "SCORE": {"font": 17, "x": 84, "y": 21, "flags": 2, "source": "rom+capture",
+                  "SCORE": {"font": 17, "x": 84, "y": 21, "flags": 2, "source": "rom",
                             "show_after_ms": 1690},
-                  "%,02lu POINTS": {"font": 10, "x": 84, "y": 30, "flags": 2, "source": "rom+capture",
+                  "%,02lu POINTS": {"font": 10, "x": 84, "y": 30, "flags": 2, "source": "rom",
                                     "show_after_ms": 1690, "level_steps": [4], "step_ms": 10 ** 6}},
              # deff 96 (0x01032bd0): each hit spawns FUN_01032900, which prints "%luK" (points / 1000) in
              # font 0x27 near the middle of the effect (random x 0x31-0x76, y 13-20) for 24 ticks while
@@ -355,23 +355,23 @@ OVERRIDES = {38: {"MATCH": {"font": 37, "x": 127, "y": 7, "flags": 4, "source": 
                      for t in ("JACKPOT=%,02lu", "RECOGNIZER=%,02lu")}},
              # deff 99 (0x010331ac, 3-tick frames): the total on even frames only; its row on the capture is 28
              # (the call says 0x1d: FUN_00028eb0 places the fitted font one row up)
-             99: {"%,02lu": {"blink_ticks": 3, "y": 28, "fit_ys": [28, 28, 28], "source": "rom+capture"}},
+             99: {"%,02lu": {"blink_ticks": 3, "y": 28, "fit_ys": [28, 28, 28], "source": "rom"}},
              # deff 57 (0x01005524, 6-tick frames): SWITCHES= hidden on frames where frame & 2
              57: {"SWITCHES=%,02lu": {"blink_ticks": 12}},
              # deff 65 (0x0101de30, 6-tick frames): without the double window (task 0x5c) the two messages of
              # table 0x040d3278 + pair (pairs 0 and 1 in turn, 40 frames = 240 ticks each) at rows 0x12 / 0x18
-             # in font 1, the first hidden on frames where frame & 4; texts read off the reference capture.
+             # in font 1, the first hidden on frames where frame & 4; font 1, x 84, rows 0x12 / 0x18 and the 240-tick pairs are the calls of 0x58e-0x592 in the replay (os_deff_calls --text, stack arguments).
              # With the window: the seconds in both top corners, ALL JACKPOTS, DOUBLED (hidden on frame & 4).
              65: {"SHOOT LEFT INNER LOOP": {"font": 1, "x": 84, "y": 18, "flags": 2, "blink_ticks": 24,
-                                            "cycle_ticks": 480, "cycle_on_ticks": 240, "source": "rom table + capture"},
+                                            "cycle_ticks": 480, "cycle_on_ticks": 240, "source": "rom table"},
                   "FOR JACKPOT": {"font": 1, "x": 84, "y": 24, "flags": 2, "cycle_ticks": 480, "cycle_on_ticks": 240,
-                                  "source": "rom table + capture"},
+                                  "source": "rom table"},
                   "SHOOT RIGHT INNER LOOP": {"font": 1, "x": 84, "y": 18, "flags": 2, "blink_ticks": 24,
                                              "cycle_ticks": 480, "cycle_on_ticks": 240, "cycle_offset_ticks": 240,
-                                             "source": "rom table + capture"},
+                                             "source": "rom table"},
                   "FOR SUPER JACKPOT": {"font": 1, "x": 84, "y": 24, "flags": 2, "cycle_ticks": 480,
                                         "cycle_on_ticks": 240, "cycle_offset_ticks": 240,
-                                        "source": "rom table + capture"},
+                                        "source": "rom table"},
                   "DOUBLED": {"blink_ticks": 24, "keep": True}, "SUPER=%,02lu": {"keep": True}},
              # deff 141 (0x0102ffa0, 4-tick frames): phase 0 NEXT SHOT= and SUPER= (message 0x6bd, picked into
              # msg_id; text on the reference capture), phase 1 SUPER JACKPOT LIT (hidden on frame & 4), SHOOT
@@ -478,13 +478,13 @@ def frame_sum_ms(deff_id, k):
 _P140 = frame_sum_ms(140, 67)
 # Past the animation its last picture stays at level 1 (palette 0x30 of the deff) and the text blinks every 3-tick frame,
 # lit first (palette 0x40 on odd frames: the glyphs vanish); COMPLETE ALL SHOTS holds its first frame (FUN_00027acc(1),
-# about 370 ms in the capture) before it blinks.
+# 24 ticks in the replay: the draw at tick 199, the next at 223) before it blinks.
 _B140 = round(3 * TICK_MS)
 OVERRIDES[140] = {**{t: {"hide_after_ms": _P140} for t in ("%,02lu", "SEA OF SIMULATION", "BONUS")},
                   **{t: {"show_after_ms": _P140, "hide_after_ms": _P140 + round(63 * TICK_MS), "blink_ms": _B140,
                          "blink_dark": True} for t in ("PORTAL", "MULTIBALL")},
                   **{t: {"show_after_ms": _P140 + round(63 * TICK_MS), "blink_ms": _B140, "blink_dark": True,
-                         "blink_after_ms": _P140 + round(63 * TICK_MS) + 370}
+                         "blink_after_ms": _P140 + round(63 * TICK_MS) + round(24 * TICK_MS)}
                      for t in ("COMPLETE ALL SHOTS", "FOR", "SUPER JACKPOT")}}
 DIM_AFTER_MS[140] = _P140
 # deff 142 (0x01030504): the 35 bitmaps 0x1d56..0x1d78 (3 ticks each), then bitmap 0x1d79 held dimmed with the points from the same tick: both start at the start of graphics

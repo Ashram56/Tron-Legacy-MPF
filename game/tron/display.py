@@ -60,6 +60,7 @@ class Display:
         assets = os.path.join(os_.machine.machine_path, "..", "assets")
         self.media = media_table.load(assets)
         self.variant_ticks = media_table.load_variants(assets)
+        self.variant_sounds = media_table.load_variant_sounds(assets)
         self.prio, self.background = {}, set()
         with open(os.path.join(assets, "mpf_package", "event_map.csv"), encoding="utf-8") as f:
             for row in csv.DictReader(f):
@@ -130,6 +131,7 @@ class Display:
                 os_.after(1, lambda: self.mode_bg() and self.start(self.mode_bg(), refresh=False))
             return False
         pick_ticks = self.variant_ticks.get(deff_id)
+        pick_sounds = None
         if pick_ticks and "clip" not in args and not hold:
             # the deff's own random_below(n) [0x0000c6b4], drawn with the ROM's generator: the clip and the run length go together
             pick = 0 if os.environ.get("TRON_DMD_SEED") == "first" else os_.random.below(len(pick_ticks))
@@ -138,6 +140,7 @@ class Display:
                 pick = forced_pick.pop(0)
             args["clip"] = pick
             run_seconds = pick_ticks[pick] * media_table.TICK
+            pick_sounds = self.variant_sounds.get(deff_id, {}).get(pick)
         self._end_fg(stopped=True)
         if self.bg is not None:
             os_.media.deff_stop(self.bg)
@@ -156,7 +159,7 @@ class Display:
             if not hold or media:
                 # the deff's own code starts its media once it runs: nothing if it is replaced at once
                 self._sound_handles.append(os_.machine.clock.schedule_once(
-                    lambda: self._media(deff_id, seconds, sounds), 0))
+                    lambda: self._media(deff_id, seconds, sounds, pick_sounds), 0))
             if not hold and seconds:
                 self.fg_handle = os_.machine.clock.schedule_once(lambda: self._ended(deff_id), seconds)
                 self.fg_end = os_.now + seconds
@@ -169,7 +172,7 @@ class Display:
             os_.after(1, self.refresh)
         return True
 
-    def _media(self, deff_id, seconds=None, sounds=None):
+    def _media(self, deff_id, seconds=None, sounds=None, pick_sounds=None):
         """The deff's lamp effects, sounds and tube shows at their offsets. A capture can hold more than
         one run of the effect (deff 115 recorded two skipped stages back to back: 0x109 at 0 and 3.1 s);
         only what falls inside this run's length plays."""
@@ -185,8 +188,8 @@ class Display:
             os_.leff_start(leff)
         if sounds is not None:
             events = [(t, "call", fn) for t, fn in sounds]
-        else:
-            events = [(t, "sound", c) for t, c in info.sounds if not seconds or t < seconds]
+        else:       # a random-clip deff: the sound calls of the pick's own run (variant_calls.csv), else the deff's list
+            events = [(t, "sound", c) for t, c in (pick_sounds if pick_sounds is not None else info.sounds) if not seconds or t < seconds]
         tubes = info.tubes
         if deff_id == 115:
             tubes = sorted(tubes)[:1]       # deff_115 [0x010270a4] starts tubeshow_067 once (0x010270d8); its capture holds two runs back to back

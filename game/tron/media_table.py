@@ -55,6 +55,19 @@ def load_variants(assets_dir):
     return {d: [t[k] for k in sorted(t)] for d, t in out.items()}
 
 
+def load_variant_sounds(assets_dir):
+    """{deff: {pick: [(offset s, sound call)]}}: the snd_play calls of each random-clip deff for each forced pick
+    (assets/rom_data/deffs/variant_calls.csv, tools/os_deff_calls.py --rng K)."""
+    out = {}
+    path = os.path.join(assets_dir, "rom_data", "deffs", "variant_calls.csv")
+    if os.path.exists(path):
+        with open(path, encoding="utf-8") as f:
+            for row in csv.DictReader(f):
+                out.setdefault(int(row["deff"]), {}).setdefault(int(row["rng"]), []).append(
+                    ((int(row["tick"]) - START_TICKS) * TICK, int(row["r0"], 16)))
+    return out
+
+
 # Deffs whose length is not the routine's alone: they wait for a sound (26, 52, 54, 105), read the caller's arguments (43, 48, 68,
 # 85, 111, 112, 115, 119), pick random clips (49, 69, 97, 108, 116-124) or draw nothing (22); the game keeps its own rule for them.
 # 103: 73 ticks by the replay, 74 in the capture; the order of leff 35 / 17 (0.033 s apart) in portal_multiball_shots follows that tick: open
