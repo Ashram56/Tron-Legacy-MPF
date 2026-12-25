@@ -137,6 +137,7 @@ and ZeDMD (colour order, firmware); the 256x64 and HD pictures a game can publis
 | 2026-10-10 | **PuP Pack merged into this repository** (the fork Tron-Legacy-MPF-PuP is history). Optional: the installers take the private `pup_pack` submodule only with a token or credentials that read it, else install the game alone; `--pup-zip` takes the author's zip. Godot 4.6.3 (the native video add-on needs 4.6), separate render thread on by default (`--no-render-thread`). Colourisation stays out of the public repo. |
 | 2026-10-18 | Service menu duplicated on the backglass, the DMD keeping the ROM's look (same branch for DMD-only machines); both neon frames of the backglass art stay lit, content stays clear of the lower frame; fade in and out on entering and leaving the menu. |
 | 2026-10-25 | Frames capped at 30 FPS on every platform (`game/project.godot`; `run.py --max-fps`, the bundle's frame rate option). Raspberry Pi 4: the LCD DMD drawn in the backglass window (`[dmd] window`: overlay in prod; the bundle's `auto` = a PIN2DMD or ZeDMD when one answers, else stacked), no light cycles. |
+| 2026-12-25 | **Mini-games drawn at the scoop**, played with the flipper buttons, in 3D, on the HD display only (not on the classic DMD). Built as two original duels (GLACIER, EMBER), option MINI GAMES, off by default. To check on the cabinet: button-to-picture delay, difficulty, frame rate on a Raspberry Pi 4. |
 
 ### Ideas not built (ask before starting)
 

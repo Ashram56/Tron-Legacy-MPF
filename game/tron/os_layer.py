@@ -161,6 +161,7 @@ class TronOS(CustomCode):
         self.pokes = {}             # ROM RAM address -> setter(value), for the scenarios' "poke"
         self.register_poke(0x21109e4, self._poke_score, stride=4)    # the scores, one u32 per player [0x021109e4]
         self.features = []
+        self.mini_games = None       # features/mini_games.py, not in the ROM
         self.players = []           # PlayerData per player
         self.pf_valid = False
         self._counting_seen = set()
@@ -282,6 +283,7 @@ class TronOS(CustomCode):
         self.switches = switches.SwitchLayer(self)
         from tron.features import load_features     # noqa: E402
         self.features = load_features(self)
+        self.mini_games = self.features_by_name.get("mini_games")
         from tron.recording import Session
         self.session = Session(self)
         if os.environ.get("TRON_LIVE_SCENARIO"):
@@ -346,7 +348,12 @@ class TronOS(CustomCode):
         """timed_mode_paused [0x0100ff64] (developer_guide 2.1): mode clocks hold while the playfield is
         not validated, while a show task 0x81-0xa7 waits or plays, or for 156 ticks after a pop bumper
         (task 0x40). The Light Cycle video mode test (0x0102e608) is dead code in 1.74."""
-        return not self.pf_valid or self.show_running() or self.task_running(0x40)
+        return (not self.pf_valid or self.show_running() or self.task_running(0x40)
+                or self.mini_game_running())
+
+    def mini_game_running(self):
+        """A mini-game (features/mini_games.py, not in the ROM) has the ball in the scoop and the flipper buttons."""
+        return self.mini_games is not None and self.mini_games.running()
 
     def display_busy(self):
         """FUN_000287a4: a display effect other than the background one is running."""

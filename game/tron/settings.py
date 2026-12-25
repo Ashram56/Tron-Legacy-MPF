@@ -344,8 +344,10 @@ class DisplaySettings:
 GAME_OPTION_ITEMS = {
     # the Portal's extended ending (tron/features/portal.py): the film's last sequence; OFF = the ROM's rules
     1: ("EXTENDED ENDING", "extended_ending_setting", "extended_ending", 0, 0, 1, 1),
+    # the duels at the scoop (tron/features/mini_games.py), HD display only: the chance per scoop shot; OFF = the ROM
+    2: ("MINI GAMES", "mini_games_setting", "mini_games", 0, 0, 3, 1),
 }
-GAME_OPTION_NAMES = {1: ("OFF", "ON")}
+GAME_OPTION_NAMES = {1: ("OFF", "ON"), 2: ("OFF", "25%", "50%", "ALWAYS")}
 
 
 class GameOptions(DisplaySettings):

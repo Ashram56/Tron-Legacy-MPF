@@ -182,6 +182,7 @@ class SwitchLayer:
     def vuk_settled(self):
         if self.os.in_play:
             self.on_vuk()
+            self.h("scoop_draw")                    # this game's mini-games (features/mini_games.py)
         self.vuk_kickout()
 
     def vuk_kickout(self):
@@ -193,7 +194,7 @@ class SwitchLayer:
             os_.ball_held = False
             os_.vuk_ejecting = True
             return
-        if os_.show_running():
+        if os_.show_running() or os_.mini_game_running():
             os_.after(6, self.vuk_kickout)
             return
         if not os_.state & 0x310:
