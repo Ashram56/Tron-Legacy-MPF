@@ -52,6 +52,12 @@ def at_grade(table, grade):
     return table[i] + (table[i + 1] - table[i]) * (grade - i)
 
 
+def levels(difficulty):
+    """For the service screen: each level's speed, lights to catch and jackpot with every ball left."""
+    return [{"speed": round(at_grade(SPEED, grade), 1), "lights": need, "jackpot": prize * BALLS}
+            for grade, need, prize in zip(GRADES[difficulty], NEEDS[difficulty], PRIZE)]
+
+
 class Block:
     """A cube or a sphere of data. high = the ball passes underneath."""
     __slots__ = ("z", "x", "y", "size", "slide", "high", "round", "seed")

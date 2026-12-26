@@ -164,6 +164,7 @@ class Combos(Feature):
             if named:
                 pd.eol_combo_jackpot += named[2]
                 os_.audit(named[3])
+                os_.hook("combo_named", named[0])          # not in the ROM: features/mini_games.py
             scored = True
         self._kill_window()
         if (not os_.any_multiball()

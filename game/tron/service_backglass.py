@@ -13,6 +13,9 @@ they do); the kinds and their own keys:
 - "rows": a page of audits, "rows" [[number, name, value]], "sel" (index in the page), "page";
 - "adjust": a page of adjustments, "rows" [{number, name, value, frac, default_frac, changed, factory}], "sel",
   "editing", "page";
+- "options": GAME OPTIONS: "adjust"'s keys, and for the selected option "help", "choices" [names], "choice" and
+  "factory_choice" (indexes), "choice_help", "notes" [lines], "levels" (MINI GAME DIFFICULTY: [{speed, lights, jackpot}] of
+  the choice shown, or null) and "top_speed" (the fastest level of all choices);
 - "switches": "mode" (test, active, alerts), "focus" (switch name or null), "active" [names], "lines";
 - "lamps": "group", "number", "lit" [names lit now], "focus" [names of the group], "on";
 - "coils": "list" [names], "sel", "fired" (the last one fired), "cycling", "flashers";
@@ -27,6 +30,7 @@ game/monitor/playfield.jpg), insert colour (game/monitor/light_colors.csv), wire
 import csv
 import os
 
+from tron.features.mini_games import DIFFICULTY
 from tron.hw_numbers import sam_number
 
 PAGE = 14                       # audit rows per page
@@ -71,7 +75,7 @@ SCREEN_INFO = {
     "STANDARD ADJUSTMENTS": "Pricing, replays, game settings",
     "FEATURE ADJUSTMENTS": "Tron's mode and difficulty settings",
     "DISPLAY ADJUSTMENTS": "HD text glow and size, PuP DMD size",
-    "GAME OPTIONS": "Extended ending of the Portal, mini-games",
+    "GAME OPTIONS": "Portal ending, mini-game and its difficulty",
     "ENTER CUSTOM MESSAGE": "The attract mode's message",
     "SET CUSTOM PRICING": "Coin units and units per credit",
     "SET DATE/TIME": "The game's clock",
@@ -303,6 +307,18 @@ def adjust_state(screen):
     editing = screen.editing is not None
     return {"kind": "adjust", "rows": rows, "sel": pos - first, "editing": editing,
             "page": [first + 1, last, len(numbers)], "hints": HINTS["adjust_edit" if editing else "adjust"]}
+
+
+def options_state(screen):
+    """GAME OPTIONS: the few options as adjust_state's rows, and what the selected one and its values do."""
+    from tron import mini_game_sims
+    adj, num = screen.adj, screen.current()
+    value = adj[num] if screen.editing is None else screen.editing
+    help_, choices, notes = adj.HELP[num]
+    levels = [mini_game_sims.levels(d) for d in range(len(choices))] if num == DIFFICULTY else None
+    return dict(adjust_state(screen), kind="options", help=help_, choices=list(adj.NAMES[num]), choice=value,
+                factory_choice=adj.default(num), choice_help=choices[value], notes=list(notes), levels=levels and levels[value],
+                top_speed=max(lv["speed"] for d in levels for lv in d) if levels else 0)
 
 
 def coils_state(screen):

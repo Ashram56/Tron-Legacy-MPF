@@ -111,9 +111,12 @@ func _play() -> void:
 			draw_circle(c + Vector2(-7, -8), 7, Color.WHITE, true, -1, true)
 		else:
 			draw_circle(c, 21, Color(TEAL, 0.5), false, 3, true)
+	var times := int(games.state.get("x", 1))               # 2 = DOUBLE SCORING
 	_text(points(games.shown_points), W - 40, 62, 60, ICE, 2)
 	if level < 5 and balls > 0:
-		_text("NEXT  %s  x %d" % [points(PRIZE[level]), balls], W - 40, 106, 40, AMBER, 2)
+		_text("NEXT  %s  x %d" % [points(PRIZE[level] * times), balls], W - 40, 106, 40, AMBER, 2)
+	if times > 1:
+		_text("DOUBLE SCORING", W - 40, 146, 36, ICE, 2)
 	if int(games.state["tl"]) <= 10 and level < 5:
 		_text("TIME  %d" % int(games.state["tl"]), 40, 140, 40, AMBER)
 	if games.news_age < 1.6 and games.news[0] != "":

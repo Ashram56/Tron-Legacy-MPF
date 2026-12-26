@@ -1,5 +1,6 @@
 """MEMORY RUN at the scoop (tron/features/mini_games.py; docs/rom_differences.md "Mini-games"): off by default, one ball in
 play, the ball held and the buttons given to the game, then the points and one kick."""
+import json
 import os
 import random
 import sys
@@ -160,6 +161,86 @@ class TestAtTheScoop(Bench):
         self.begin()
         self.into_game()
         self.assertEqual(sims.GRADES[sims.HARD], self.mini.sim.grades)
+
+    def light_x2(self):
+        """DOUBLE SCORING running, as the TRON targets start it."""
+        targets = self.feature("tron_targets")
+        self.pd.tron_lit = 1
+        targets.start_lit()
+        self.wait(6)                              # its effect is over
+        return targets
+
+    def finish(self, sim):
+        """Play the running game to the end as a good player; the points it adds to the score."""
+        m = self.mark()
+        sim.step, step = (lambda left, right: step(*(sim.pilot() if sim.phase == "play" else (left, right)))), sim.step
+        self.wait_until(lambda: not self.mini.running(), 80, what="the end of the game")
+        self.wait(0.1)
+        return self.adds(m)
+
+    def test_double_scoring_doubles_it_and_waits_for_it(self):
+        self.begin()
+        targets = self.light_x2()
+        self.into_game()
+        sim, left = self.mini.sim, targets.secs[1]
+        self.assertGreater(left, 0)
+        states = []
+        self.mini._send = lambda name, state: states.append(json.loads(state))
+        score = self.tron.current_score()
+        added = self.finish(sim)
+        self.assertTrue(sim.won)
+        self.assertGreaterEqual(targets.secs[1], left - 1, "DOUBLE SCORING ran out during the game")
+        self.assertEqual([sim.points], added)
+        self.assertEqual(2 * sim.points, self.tron.current_score() - score)
+        shown = [s for s in states if s]
+        self.assertEqual((2, 2 * sim.points), (shown[-1]["x"], shown[-1]["pts"]))
+        self.assertEqual(2 * sim.points, sum(e[2] for s in shown for e in s.get("e", []) if e[0] == "level"))
+
+    def earn(self):
+        self.shots("left_loop", "right_ramp", "right_orbit")
+
+    def test_the_sequence_makes_the_next_award_the_video_mode(self):
+        self.begin(chance=1)
+        self.mini.played = True                                  # the chance is used for this ball
+        self.assertFalse(self.mini.earned())
+        self.shots("right_ramp", "right_orbit")
+        self.assertFalse(self.mini.earned())
+        self.wait(8)
+        self.earn()
+        self.assertTrue(self.mini.earned())
+        self.assertTrue(self.pd.arcade_lit)
+        args = self.tron.media.score_display_args()
+        self.assertEqual((1, "VIDEO MODE READY"), (args["video"], args["replay"]))
+        self.wait(8)
+        audits = [self.tron.audits.get(n) for n in range(0x53, 0x5f)]
+        self.into_game()
+        self.assertEqual(audits, [self.tron.audits.get(n) for n in range(0x53, 0x5f)])
+        self.assertFalse(self.mini.earned() or self.pd.arcade_lit)
+        self.assertEqual(0, self.tron.media.score_display_args()["video"])
+        self.finish(self.mini.sim)
+        self.wait_until(lambda: self.table.vuk == 0 and self.table.flight == 0, 10, what="the kick")
+        self.assertEqual(self.kicks + 1, self.pulses())
+
+    def test_the_sequence_does_nothing_when_off_or_on_the_classic_display(self):
+        for chance, ready in ((0, True), (3, False)):
+            with self.subTest(chance=chance, ready=ready):
+                self.begin(chance, ready=ready)
+                self.earn()
+                self.assertFalse(self.mini.earned())
+                self.end_game()
+
+    def test_an_earned_game_waits_behind_a_multiball_and_a_lost_ball(self):
+        self.begin()
+        self.pd.video_mode_ready = self.pd.arcade_lit = 1
+        self.light_quorra()
+        self.scoop()                                             # the arcade and QUORRA MULTIBALL at the same shot
+        self.assertFalse(self.mini.running())
+        self.assertTrue(self.tron.any_multiball())
+        self.assertTrue(self.mini.earned() and self.pd.arcade_lit)
+        self.end_ball()
+        self.machine.events.post("mini_games_ready")
+        self.wait(1)
+        self.assertTrue(self.mini.earned())
 
     def test_a_tilt_ends_it_without_points(self):
         self.begin()

@@ -94,6 +94,12 @@ func picture() -> Texture2D:
 	return _vp.get_texture()
 
 
+## One of the game's sounds, outside a game (tron/mini_game_ready.gd).
+func play(sound: String) -> void:
+	if _players.has(sound):
+		_players[sound].play()
+
+
 ## True once the scenery is made; before that a game may be drawn, with less of its city.
 func complete() -> bool:
 	return _done

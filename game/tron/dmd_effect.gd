@@ -493,6 +493,8 @@ class State extends RefCounted:
 					_arcade(out, it, dmd)
 				"text":
 					_text(out, i, it, panel.get(it["name"], {}))
+		if panel.has("_video"):
+			out.append(["tex", load("res://mini_games/ready.png"), Rect2(panel["_video"]["x"] - 4.0, 23.5, 8.5, 8.5), Color.WHITE])
 		return out
 
 	# ------------------------------------------------------------------ the game's own drawing (tron/rom_engine.py)
@@ -714,6 +716,11 @@ class State extends RefCounted:
 				out[n] = {"visible": false}
 		return out
 
+	## Turns the text's colour into the mini-game's amber.
+	func _amber(it: Dictionary) -> Color:
+		var c: Color = Color(it["color"]) if color and it.has("color") else DmdEffect._dmd().text_color
+		return Color(1.0 / maxf(c.r, 0.05), 0.72 / maxf(c.g, 0.05), 0.28 / maxf(c.b, 0.05), 1)
+
 	func _panel_state_rom() -> Dictionary:
 		var panel := {}
 		for it in items:
@@ -730,12 +737,19 @@ class State extends RefCounted:
 		var current := _int("player", 1)
 		var replay := str(values.get("replay", ""))
 		var alt := replay != "" and ScoreDisplay.replay_phase(ticks)
+		if hd and _int("video", 0):            # not in the ROM: the earned mini-game's line, half of the time (features/mini_games.py)
+			alt = ticks % 312 >= 156
 		var score_lines: bool = panel.get("score_lines", false)
 		var match_panel: bool = panel.get("match", false)
 		if score_lines:
 			out["Line0"] = {"visible": not alt}
 			out["Credits"] = {"visible": not alt}
 			out["Replay"] = {"visible": alt}
+			if hd and _int("video", 0):
+				for it in items:
+					if it.get("name", "") == "Replay":
+						out["Replay"]["mod"] = _amber(it)
+				out["_video"] = {"x": 48.0 if alt else 70.0}
 		var blink_age := _int("blink_age", 0) + since
 		var blank := not bool(values.get("valid", true)) and blink_age >= 63 and (blink_age - 62) % 14 <= 6
 		if score_lines:

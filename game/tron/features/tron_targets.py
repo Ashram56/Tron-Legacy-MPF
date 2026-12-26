@@ -259,6 +259,8 @@ class TronTargets(Feature):
             (lamps.lamp_on if on else lamps.lamp_off)(n)
 
     def _paused(self):
+        if self.os.mini_game_running():             # not in the ROM: features/mini_games.py stops every clock
+            return True
         display = self.os.display
         shows = list(display.shows) + ([display.show] if display.show else [])
         return any(s.task_id in PAUSE_SHOWS for s in shows)
