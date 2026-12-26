@@ -346,8 +346,10 @@ GAME_OPTION_ITEMS = {
     1: ("EXTENDED ENDING", "extended_ending_setting", "extended_ending", 0, 0, 1, 1),
     # MEMORY RUN at the scoop (tron/features/mini_games.py), HD display only: the chance per scoop shot; OFF = the ROM
     2: ("MINI GAMES", "mini_games_setting", "mini_games", 0, 0, 3, 1),
+    # how hard MEMORY RUN is (mini_game_sims.GRADES)
+    3: ("MINI GAME DIFFICULTY", "mini_game_difficulty_setting", "mini_game_difficulty", 1, 0, 2, 1),
 }
-GAME_OPTION_NAMES = {1: ("OFF", "ON"), 2: ("OFF", "25%", "50%", "ALWAYS")}
+GAME_OPTION_NAMES = {1: ("OFF", "ON"), 2: ("OFF", "25%", "50%", "ALWAYS"), 3: ("EASY", "MEDIUM", "HARD")}
 
 
 class GameOptions(DisplaySettings):

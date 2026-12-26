@@ -24,8 +24,8 @@ def pilot(sim, late=0):
 
 class TestSimulation(unittest.TestCase):
 
-    def play(self, seed, player=lambda sim: lambda: (False, False), check=None):
-        sim = sims.MemoryRun(random.Random(seed))
+    def play(self, seed, player=lambda sim: lambda: (False, False), check=None, difficulty=sims.MEDIUM):
+        sim = sims.MemoryRun(random.Random(seed), difficulty)
         buttons = player(sim)
         while not sim.over:
             sim.step(*(buttons() if sim.phase == "play" else (False, False)))
@@ -40,13 +40,29 @@ class TestSimulation(unittest.TestCase):
         self.assertEqual((a.t, a.z, a.points), (b.t, b.z, b.points))
 
     def test_every_course_can_be_finished_and_hands_off_cannot(self):
-        good = [self.play(s, pilot) for s in range(12)]
-        self.assertTrue(all(s.won for s in good))
-        self.assertGreaterEqual(sum(s.balls == sims.BALLS for s in good), 5)
-        idle = [self.play(s) for s in range(12)]
-        self.assertFalse(any(s.won or s.balls for s in idle))
-        slow = [self.play(s, lambda sim: pilot(sim, 8)) for s in range(12)]
-        self.assertLess(sum(s.points for s in slow), sum(s.points for s in good) / 3)
+        late = []
+        for difficulty in (sims.EASY, sims.MEDIUM, sims.HARD):
+            with self.subTest(difficulty=difficulty):
+                good = [self.play(s, pilot, difficulty=difficulty) for s in range(12)]
+                self.assertTrue(all(s.won and s.balls == sims.BALLS for s in good))
+                idle = [self.play(s, difficulty=difficulty) for s in range(12)]
+                self.assertFalse(any(s.won for s in idle))
+                slow = [self.play(s, lambda sim: pilot(sim, 5), difficulty=difficulty) for s in range(12)]
+                late.append(sum(s.points for s in slow))
+        self.assertGreater(late[0], late[1])
+        self.assertGreater(late[1], late[2])
+
+    def test_no_low_data_on_the_way_of_the_lights(self):
+        for difficulty in (sims.EASY, sims.MEDIUM, sims.HARD):
+            sim = sims.MemoryRun(random.Random(3), difficulty)
+            lights, blocks = [], []
+            while not sim.over:
+                sim.step(*(sim.pilot() if sim.phase == "play" else (False, False)))
+                state = sim.state()
+                lights += state.get("o", [])
+                blocks += [b for b in state.get("c", []) if not b[5]]
+            for z, x in lights:
+                self.assertFalse([b for b in blocks if abs(b[0] - z) < 2.5 and abs(b[1] - x) < b[3] / 2 + 1])
 
     def test_jackpots_rise_and_count_the_balls_left(self):
         paid = []
@@ -73,6 +89,11 @@ class TestSimulation(unittest.TestCase):
         for table, rising in ((sims.SPEED, 1), (sims.ROW, 1), (sims.SWAP, 1), (sims.SLIDE, 1), (sims.CLEAR, -1)):
             steps = [(b - a) * rising for a, b in zip(table, table[1:])]
             self.assertTrue(all(s >= 0 for s in steps) and any(steps), table)
+        for grades in sims.GRADES:
+            self.assertEqual(sorted(set(grades)), list(grades))
+        for easier, harder in zip(sims.GRADES, sims.GRADES[1:]):
+            self.assertTrue(all(a <= b for a, b in zip(easier, harder)))
+            self.assertTrue(all(a < b for a, b in zip(easier[:2], harder[:2])))
 
     def test_both_buttons_skip_the_demonstration(self):
         sim = sims.MemoryRun(random.Random(1))
@@ -132,6 +153,13 @@ class TestAtTheScoop(Bench):
         self.wait(3)
         self.scoop()                                          # once per ball
         self.assertIsNone(self.mini.sim)
+
+    def test_the_option_sets_the_difficulty(self):
+        self.assertEqual(sims.MEDIUM, self.tron.game_options[3])
+        self.tron.game_options[3] = sims.HARD
+        self.begin()
+        self.into_game()
+        self.assertEqual(sims.GRADES[sims.HARD], self.mini.sim.grades)
 
     def test_a_tilt_ends_it_without_points(self):
         self.begin()

@@ -18,7 +18,7 @@ from tron.mini_game_sims import DT, GAMES
 
 ORDER = 90
 CHANCE = (0, 25, 50, 100)             # percent, by the option's value (settings.GAME_OPTION_ITEMS)
-OPTION = 2
+OPTION, DIFFICULTY = 2, 3             # settings.GAME_OPTION_ITEMS
 SLIDE = "mini_game"
 PRIORITY = 900                        # above every deff (0-255), below the service menu
 HARD_LIMIT = 70.0                     # seconds: the ball is released whatever happened
@@ -77,7 +77,7 @@ class MiniGames(Feature):
         rng = random.Random(repr((getattr(rom, "state", None) or rom.getstate(), self.os.current_score())))
         if rng.randrange(100) >= chance:
             return False
-        self.start(GAMES[rng.randrange(len(GAMES))](rng))
+        self.start(GAMES[rng.randrange(len(GAMES))](rng, self.os.game_options[DIFFICULTY]))
         return True
 
     def start(self, sim):
