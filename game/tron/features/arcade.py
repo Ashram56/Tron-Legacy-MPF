@@ -126,6 +126,10 @@ class Arcade(Feature):
         os_ = self.os
         if not self.pd.arcade_lit or os_.any_multiball():
             return False
+        if os_.hook("arcade_video_mode"):          # not in the ROM: features/mini_games.py, the player earned it
+            self.pd.arcade_lit = 0
+            os_.hook("rules_refresh")
+            return True
         weights = self.weights()
         i = os_.pick("arcade", weights)
         if i is None:

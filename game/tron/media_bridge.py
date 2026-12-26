@@ -256,6 +256,11 @@ class MediaBridge:
             return "CREDITS %d/%d" % (num, den)
         return "CREDITS %d %d/%d" % (whole, num, den)
 
+    def video_mode_ready(self):
+        """This game's own (features/mini_games.py, HD only): the next mystery award is the mini-game."""
+        mini = getattr(self.os, "mini_games", None)
+        return bool(self.os.game and mini and mini.earned())
+
     def replay_text(self):
         """FUN_01023704: the current player's first replay level not yet awarded ("REPLAY AT <level>",
         the award text for adj 13 = 0; the other awards' texts are ROM messages not in the package)."""
@@ -310,7 +315,8 @@ class MediaBridge:
         out = {"rot_ms": int((now - self.rot_epoch) * 1000),
                "players": max(len(players), 1), "player": current or 1,
                "valid": bool(getattr(self.os, "ball_validated", False)) or not game,
-               "credits": self.credits_text(), "replay": self.replay_text() if game else "",
+               "credits": self.credits_text(), "replay": ("" if not game else "VIDEO MODE READY" if self.video_mode_ready() else self.replay_text()),
+               "video": int(self.video_mode_ready()),
                "award": format_rom_text("%,02lu", [value]) if value else "",
                "award_age": int((now - shown) / TICK) if shown is not None else 99,
                "blink_age": int((now - blink) / TICK) if blink is not None else 999}

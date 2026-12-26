@@ -475,6 +475,20 @@ class TestAuditsAndAdjustments(ServiceCase):
         self.svc.factory_reset()
         self.assertEqual(0, os_.game_options[1])
 
+    def test_game_options_mini_game_difficulty(self):
+        """GAME OPTIONS > MINI GAME DIFFICULTY: EASY, MEDIUM (factory), HARD, persisted."""
+        self.enter()
+        self.goto("GO TO ADJUSTMENTS MENU", "GAME OPTIONS")
+        self.press("plus")
+        self.press("plus")
+        self.assertEqual(("GAME OPTIONS", "03 MINI GAME DIFFICULTY", "MEDIUM (FACTORY)"), self.shown[-1])
+        self.press("select")
+        self.press("plus")
+        self.assertEqual("> HARD", self.shown[-1][2])
+        self.press("select")
+        self.assertEqual(2, self.tron.game_options[3])
+        self.assertTrue(self.machine.variables.machine_vars["mini_game_difficulty_setting"]["persist"])
+
     def test_pup_lightcycles_factory_from_pup_cfg(self):
         """LIGHT CYCLES' factory value is pup.cfg's [dmd] lightcycles (pup.local.cfg over it), on by default."""
         from tron import settings

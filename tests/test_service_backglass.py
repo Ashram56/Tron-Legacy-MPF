@@ -18,7 +18,7 @@ from tron import service_backglass as bg  # noqa: E402
 sys.path.insert(0, os.path.join(ROOT, "scripts", "pup"))
 import gen_pup  # noqa: E402
 
-KINDS = {"entry", "menu", "rows", "adjust", "switches", "lamps", "coils", "trough", "message"}
+KINDS = {"entry", "menu", "rows", "adjust", "options", "switches", "lamps", "coils", "trough", "message"}
 
 
 class TestBackglass(ServiceCase):
@@ -141,6 +141,31 @@ class TestBackglass(ServiceCase):
         self.assertFalse(state["flashers"])
         self.assertTrue(coil["wires"])                         # the ROM coil table's wire colours
         self.assertIsNotNone(coil["pulse"])
+
+    def test_game_options_page(self):
+        """The options, what the selected one does, its values; the mini-game's difficulty shows its five levels."""
+        from tron import mini_game_sims as sims
+        self.enter()
+        self.goto("GO TO ADJUSTMENTS MENU", "GAME OPTIONS")
+        adj = self.tron.game_options
+        self.assertEqual(set(adj.ITEMS), set(adj.HELP))
+        for num in adj.keys():
+            state = self.state
+            self.assertEqual("options", state["kind"])
+            self.assertEqual(num, state["rows"][state["sel"]]["number"])
+            self.assertEqual(len(adj.NAMES[num]), len(adj.HELP[num][1]))
+            self.assertEqual((list(adj.NAMES[num]), adj[num]), (state["choices"], state["choice"]))
+            self.assertEqual(num == 2, bool(state["notes"]))
+            self.assertTrue(state["help"] and state["choice_help"])
+            self.assertEqual(num == 3, bool(state["levels"]))
+            if num < 3:
+                self.press("plus")
+        self.assertEqual(sims.levels(sims.MEDIUM), self.state["levels"])
+        self.press("select")
+        self.press("plus")
+        self.assertTrue(self.state["editing"])
+        self.assertEqual((sims.HARD, sims.MEDIUM), (self.state["choice"], self.state["factory_choice"]))
+        self.assertEqual(sims.levels(sims.HARD), self.state["levels"])
 
     def test_adjustments_page(self):
         self.enter()

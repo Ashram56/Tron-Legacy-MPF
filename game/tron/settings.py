@@ -344,11 +344,36 @@ class DisplaySettings:
 GAME_OPTION_ITEMS = {
     # the Portal's extended ending (tron/features/portal.py): the film's last sequence; OFF = the ROM's rules
     1: ("EXTENDED ENDING", "extended_ending_setting", "extended_ending", 0, 0, 1, 1),
+    # MEMORY RUN at the scoop (tron/features/mini_games.py), HD display only: the chance per scoop shot; OFF = the ROM
+    2: ("MINI GAMES", "mini_games_setting", "mini_games", 0, 0, 3, 1),
+    # how hard MEMORY RUN is (mini_game_sims.GRADES)
+    3: ("MINI GAME DIFFICULTY", "mini_game_difficulty_setting", "mini_game_difficulty", 1, 0, 2, 1),
 }
-GAME_OPTION_NAMES = {1: ("OFF", "ON")}
+GAME_OPTION_NAMES = {1: ("OFF", "ON"), 2: ("OFF", "25%", "50%", "ALWAYS"), 3: ("EASY", "MEDIUM", "HARD")}
+# for the backglass (tron/service_backglass.py options_state): what the option is, what each of its values does,
+# then more lines on it
+GAME_OPTION_HELP = {
+    1: ("How Portal Multiball, the wizard mode, ends",
+        ("The original game's Portal: Super Jackpot, then every shot pays",
+         "The film's last sequence: a gauge to beat, Clu on a shot, final combos"), ()),
+    2: ("Memory Run, a 3D game played with the flipper buttons while the scoop holds the ball",
+        ("No mini-game: the original game's rules",
+         "One scoop shot in four starts it, once per ball at most",
+         "One scoop shot in two starts it, once per ball at most",
+         "The first free scoop shot of each ball starts it"),
+        # shown under the choice
+        ("Sure way, when not OFF: left inner loop, right ramp, right orbit (the 3-MAN LIGHT JET combo)",
+         "makes the next Flynn's Arcade award the video mode. The DMD shows VIDEO MODE READY.",
+         "DOUBLE SCORING doubles its jackpots, and its clock stops during the game.")),
+    3: ("How hard Memory Run is, from its first memory level to the fifth",
+        ("A slow start: for players who discover the game",
+         "Quick from the first level, with the same finish as EASY",
+         "Fast and dense from the start, faster than EASY's finish"), ()),
+}
 
 
 class GameOptions(DisplaySettings):
     """GAME OPTIONS: the game's own options, with DisplaySettings' persistence and interface."""
     ITEMS = GAME_OPTION_ITEMS
     NAMES = GAME_OPTION_NAMES
+    HELP = GAME_OPTION_HELP

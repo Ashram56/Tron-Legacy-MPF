@@ -1073,7 +1073,7 @@ class AdjustmentScreen(ListScreen):
         return out
 
     def backglass(self):
-        return bg.adjust_state(self)
+        return bg.options_state(self) if hasattr(self.adj, "HELP") else bg.adjust_state(self)
 
     def _blink(self):
         self.blink_on = not self.blink_on

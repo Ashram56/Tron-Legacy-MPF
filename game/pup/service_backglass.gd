@@ -178,6 +178,9 @@ func _paint() -> void:
 			_paint_rows()
 		"adjust":
 			_paint_adjust()
+		"options":
+			_paint_adjust()
+			_paint_option()
 		"switches":
 			_paint_switches()
 		"lamps":
@@ -367,6 +370,62 @@ func _paint_adjust() -> void:
 				_paper.draw_line(Vector2(x, y + 10), Vector2(x, y + 34), ICE, 2)
 		if changed:
 			_text(Vector2(1596, y + 22), "DEFAULT " + str(row.get("factory", "")), 22, ORANGE, _raj, 1, false, 175)
+
+
+## GAME OPTIONS: under the few rows, the selected option's values as tiles, what each does, and for the mini-game's
+## difficulty its five levels.
+func _paint_option() -> void:
+	var rows: Array = state.get("rows", [])
+	var sel := clampi(int(state.get("sel", 0)), 0, maxi(0, rows.size() - 1))
+	var editing := bool(state.get("editing", false))
+	var top := 254.0 + rows.size() * 47 + 14
+	var panel := Rect2(318, top, 1292, TOP - 6 - top)
+	_box(panel, ORANGE if editing else DIM, PANEL, 2, 10, false)
+	_text(Vector2(345, top + 34), str(rows[sel].get("name", "")) if rows.size() else "", 30, ICE, _orb, -1, true, 1240, CYAN)
+	_text(Vector2(345, top + 74), str(state.get("help", "")), 28, SOFT, _raj, -1, false, 1240)
+	var choices: Array = state.get("choices", [])
+	var choice := int(state.get("choice", 0))
+	var gap := 20.0
+	var w := (1240.0 - gap * (choices.size() - 1)) / maxf(1.0, choices.size())
+	for i in choices.size():
+		var r := Rect2(344 + i * (w + gap), top + 104, w, 62)
+		var on := i == choice
+		var hot := on and editing
+		_box(r, ORANGE if hot else (CYAN if on else DIM), PANEL_HOT if hot else (PANEL_ON if on else PANEL),
+			4 if on else 2, 8, on)
+		var factory := i == int(state.get("factory_choice", -1))
+		_text(r.get_center() - Vector2(0, 9 if factory else 0), str(choices[i]), 28, ICE if on else SOFT, _orb, 0, on, w - 20)
+		if factory:
+			_text(Vector2(r.get_center().x, r.end.y - 14), "FACTORY", 18, ICE if on else SOFT, _raj, 0, false)
+	_text(Vector2(345, top + 196), str(state.get("choice_help", "")), 30, AMBER if editing else ICE, _raj, -1, false, 1240)
+	var notes: Array = state.get("notes", [])
+	for i in notes.size():
+		_text(Vector2(345, top + 262 + i * 42), str(notes[i]), 28, SOFT, _raj, -1, false, 1240)
+	var levels = state.get("levels")
+	if not levels is Array or levels.is_empty():
+		return
+	var y := top + 270
+	for k in 3:
+		_text(Vector2(345, y + [8, 58, 106][k]), ["SPEED", "LIGHTS TO CATCH", "JACKPOT, 3 BALLS LEFT"][k], 24, SOFT, _raj, -1, false, 260)
+	var cw: float = 970.0 / levels.size()
+	for i in levels.size():
+		var x: float = 614 + i * cw
+		var level: Dictionary = levels[i]
+		var share := float(level.get("speed", 0)) / maxf(1.0, float(state.get("top_speed", 1)))
+		_text(Vector2(x, y - 16), "LEVEL %d" % (i + 1), 20, DIM, _orb, -1, false)
+		_fill(Rect2(x, y + 6, cw - 24, 10), Color8(20, 50, 70), 5)
+		_fill(Rect2(x, y + 6, (cw - 24) * share, 10), ORANGE if share > 0.85 else CYAN, 5)
+		_text(Vector2(x, y + 58), str(int(level.get("lights", 0))), 32, ICE, _raj, -1, false)
+		_text(Vector2(x, y + 106), _thousands(int(level.get("jackpot", 0))), 32, AMBER, _raj, -1, false, cw - 16)
+
+
+func _thousands(n: int) -> String:
+	var s := str(n)
+	var i := s.length() - 3
+	while i > 0:
+		s = s.insert(i, ",")
+		i -= 3
+	return s
 
 
 # ------------------------------------------------------------------ device views

@@ -138,7 +138,7 @@ class Clu(Feature):
         """clu_lanes_rotate_toward_c / _u [0x01016fc0 / 0x01017074], from the flipper buttons
         (handlers 0x0102a1b4 / 0x0102a294; which button is which is inferred: left -> toward (C))."""
         os_ = self.os
-        if not os_.game or os_.state & 0x311 or not self.lanes_active():
+        if not os_.game or os_.state & 0x311 or os_.mini_game_running() or not self.lanes_active():
             return
         os_.leff_stop(86)
         os_.leff_stop(88)

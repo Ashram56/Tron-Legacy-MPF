@@ -182,18 +182,20 @@ class SwitchLayer:
     def vuk_settled(self):
         if self.os.in_play:
             self.on_vuk()
+            self.h("scoop_draw")                    # this game's mini-games (features/mini_games.py)
         self.vuk_kickout()
 
     def vuk_kickout(self):
         """Device event 7: wait for the show deffs, then 0x0fd + leff 35, 46 ticks, leff 36 + 0x0fe, eject."""
         os_ = self.os
         if not self.machine.switches[SW[11]].state:
+            self.h("scoop_award")
             # the ball left the VUK without a kick: nothing to eject, and as after an unconfirmed eject
             # no ball search until a playfield switch (traces/sea_of_simulation.jsonl 7.4 -> 21.4)
             os_.ball_held = False
             os_.vuk_ejecting = True
             return
-        if os_.show_running():
+        if os_.show_running() or os_.mini_game_running() or self.h("scoop_award"):      # the mini-game (not in the ROM)
             os_.after(6, self.vuk_kickout)
             return
         if not os_.state & 0x310:
