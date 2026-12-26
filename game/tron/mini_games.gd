@@ -1,38 +1,66 @@
 extends Node
-## Draws the mini-games at the scoop in 3D (autoload MiniGames): GLACIER and EMBER, this project's own duels.
+## Draws the mini-game at the scoop in 3D (autoload MiniGames): MEMORY RUN, this project's own game.
 ## The rules and the simulation are MPF's (tron/features/mini_games.py, tron/mini_game_sims.py); each BCP "mini_game"
-## message holds the state to draw. HD only: in the classic mode "mini_game_hello" is not answered and MPF starts none.
+## message holds the state to draw, and the new pieces of the course. HD only: in the classic mode "mini_game_hello" is
+## not answered and MPF starts none.
 ## The picture is a SubViewport at the DMD area's pixel size, shown by slides/mini_game.tscn. It is built at the first
-## game, renders only while one runs, and each scene is made once and then moved: nothing is allocated per frame.
+## ball start with the option on, a little per frame, and renders only while a game runs. Everything is drawn by code:
+## shaders in mini_games/, scenery in tron/mini_game_city.gd, words in tron/mini_game_hud.gd.
+## Between two states the ball goes on at its last speed, so the picture is smooth and not late.
 
-const FONT := "res://fonts_ttf/Rajdhani-Bold.ttf"
-const SOUNDS := ["start", "bounce", "crash", "win"]
-const RIDGE_POINTS := 150            # Glacier.RIDGE_STEPS
-const SMOOTH := 18.0                 # how fast the picture catches up with the 30 Hz states
-const COURT := Vector2(8.0, 15.0)    # Ember.WIDTH, DEPTH
-const LANTERN_X := [-5.0, 0.0, 5.0]
-const PLAYER := Color("#ffb454")
-const RIVAL := Color("#b06cff")
-const TITLES := {"glacier": "GLACIER", "ember": "EMBER"}
-const HELP := {"glacier": "HOLD LEFT / RIGHT TO STEER", "ember": "HOLD LEFT / RIGHT TO SLIDE"}
-const GOAL := {"glacier": "TRAP YOUR RIVAL IN THE ICE", "ember": "PUT OUT 3 LANTERNS"}
+const City := preload("res://tron/mini_game_city.gd")
+const Hud := preload("res://tron/mini_game_hud.gd")
+const SOUNDS := ["start", "count", "light", "level", "crash", "full"]
+const AMBER := Color(1.0, 0.62, 0.16)
+const SLIDE_RATE := 1.5              # mini_game_sims.SLIDE_RATE
+const FAR := 165.0                   # the data comes in there (mini_game_sims.AHEAD)
+const CATCH_UP := 14.0               # how fast the picture joins the states
+# layers of light, drawn in this order
+const PRIORITY := {"sky": -10, "reflection": 0, "floor": 1, "mark": 2, "data": 2, "trail": 3, "glow": 4}
+enum {Z, X, Y, SIZE, SLIDE, HIGH, ROUND, SEED}       # a block of data, as mini_game_sims.Block.wire sends it
+
+signal built
 
 var state := {}
+var news := ["", ""]
+var news_age := 99.0
+var level_age := 99.0
+var shown_points := 0
+
 var _vp: SubViewport
+var _scene: Node3D
 var _cam: Camera3D
-var _env: Environment
-var _worlds := {}                    # game -> its Node3D
-var _gliders: Array[Node3D] = []
-var _ridges: Array[MultiMesh] = []
-var _ridge_at := [0, 0]
-var _round := -1
-var _shields: Array[Node3D] = []
-var _ember: Node3D
-var _lanterns: Array[MeshInstance3D] = []
-var _target: Array = []              # the last state's positions, and the ones drawn
-var _shown: Array = []
-var _labels := {}
+var _done := false                   # the scenery is complete
+var _hud: Control
+var _sky: MeshInstance3D
+var _floor: MeshInstance3D
+var _skyline: Node3D
+var _walls: Array[Node3D] = []
+var _ball: MeshInstance3D
+var _ball_mirror: MeshInstance3D
+var _trail_mesh := ImmediateMesh.new()
+var _sky_map: Texture2D
+var _materials := {}                 # name -> ShaderMaterial
+var _memory: Array[ShaderMaterial] = []
+var _cubes: Array[MultiMesh] = []    # the data, and its reflection
+var _spheres: Array[MultiMesh] = []
+var _marks: MultiMesh
+var _glows: MultiMesh
+var _shard_mesh: MultiMesh
 var _players := {}
+var _rng := RandomNumberGenerator.new()
+
+var _since := 0.0                    # seconds since the last state
+var _z := 0.0
+var _x := 0.0
+var _cam_x := 0.0
+var _roll := 0.0
+var _wave := -1.0
+var _blocks: Array = []
+var _lights: Array = []
+var _trail: Array[Vector2] = []
+var _pops: Array[float] = []         # ages of the lights just caught
+var _shards: Array = []
 
 
 func _ready() -> void:
@@ -47,9 +75,12 @@ func _hd() -> bool:
 
 
 func _on_hello(_message: Dictionary) -> void:
-	if _hd():
-		_build()                     # at a ball start, not at the scoop: the first game then starts at once
-		MPF.server.send_event_with_args("mini_games_ready", {}, false)
+	if not _hd():
+		return
+	_build()                         # at a ball start, not at the scoop: the game then starts at once
+	if not _done:
+		await built
+	MPF.server.send_event_with_args("mini_games_ready", {}, false)
 
 
 func _on_state(message: Dictionary) -> void:
@@ -63,254 +94,267 @@ func picture() -> Texture2D:
 	return _vp.get_texture()
 
 
+## True once the scenery is made; before that a game may be drawn, with less of its city.
+func complete() -> bool:
+	return _done
+
+
+func phase_time() -> float:
+	return float(state["pt"]) + _since
+
+
 ## The state to draw; {} = no game.
 func show_state(s: Dictionary) -> void:
 	_build()
 	if s.is_empty():
 		state = {}
-		_round = -1
 		set_process(false)
-		_vp.render_target_update_mode = SubViewport.UPDATE_DISABLED
+		if _done:
+			_vp.render_target_update_mode = SubViewport.UPDATE_DISABLED
 		return
-	var fresh: bool = state.is_empty() or state["g"] != s["g"]
+	var fresh := state.is_empty()
 	state = s
-	_target = s["p"]
+	_since = 0.0
 	if fresh:
-		for g in _worlds:
-			_worlds[g].visible = g == s["g"]
-		_env.background_color = Color("#0b2030") if s["g"] == "glacier" else Color("#2a1210")
-		_env.fog_light_color = _env.background_color
-		_shown = _target.duplicate()
+		_reset()
 		_vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 		set_process(true)
-	if s["g"] == "glacier":
-		if int(s["n"]) != _round:
-			_round = int(s["n"])
-			_clear_ridges()
-			_shown = _target.duplicate()
-		elif s["ph"] == "play":
-			for k in 2:
-				_add_ridge(k)
-	else:
-		if absf(float(_target[3]) - float(_shown[3])) > 6.0:       # a new serve
-			_shown[2] = _target[2]
-			_shown[3] = _target[3]
-		for i in 6:
-			_lanterns[i].material_override.emission_energy_multiplier = 2.2 if int(s["l"][i]) else 0.0
-			_lanterns[i].scale = Vector3.ONE * (1.0 if int(s["l"][i]) else 0.6)
-	for name in s.get("s", []):
-		if _players.has(name):
-			_players[name].play()
-	_hud()
+	_blocks.append_array(s.get("c", []))
+	_lights.append_array(s.get("o", []))
+	for e in s.get("e", []):
+		_event(e)
+	for n in s.get("s", []):
+		if _players.has(n):
+			if n == "light":
+				_players[n].pitch_scale = 1.0 + float(s["k"]) * 0.5
+			_players[n].play()
 
+
+func _reset() -> void:
+	_blocks.clear()
+	_lights.clear()
+	_trail.clear()
+	_pops.clear()
+	_shards.clear()
+	_z = state["p"][0]
+	_x = state["p"][1]
+	_cam_x = _x
+	_roll = 0.0
+	_wave = -1.0
+	shown_points = 0
+	news_age = 99.0
+	level_age = 99.0
+
+
+func _event(e: Array) -> void:
+	match e[0]:
+		"go":
+			_news("GO !", "")
+		"light":
+			_pops.append(0.0)
+			_lights = _lights.filter(func(l): return l[0] != e[1])
+		"level":
+			_news("LEVEL %d" % int(e[1]) if int(e[1]) < 5 else "MEMORY FULL", "+ " + Hud.points(int(e[2])))
+			level_age = 0.0
+			_wave = 0.0
+		"lost":
+			_news("BALL LOST", "JACKPOTS x %d" % int(state["n"]) if int(state["n"]) else "")
+			for i in 60:
+				_shards.append([Vector3(_x, 1, -_z), Vector3(_rng.randfn(0, 7), _rng.randf_range(2, 13), _rng.randfn(-10, 7)),
+						_rng.randf() * TAU, _rng.randf_range(0.12, 0.5)])
+		"ball":
+			_x = state["p"][1]
+			_trail.clear()
+			_blocks = _blocks.filter(func(b): return not (b[SEED] in e[1] and b[Z] in e[2]))
+
+
+func _news(what: String, how_much: String) -> void:
+	news = [what, how_much]
+	news_age = 0.0
+
+
+# ------------------------------------------------------------------ each frame
 
 func _process(delta: float) -> void:
 	if state.is_empty():
 		return
-	var k := 1.0 - exp(-SMOOTH * delta)
-	for i in _shown.size():
-		_shown[i] = lerpf(float(_shown[i]), float(_target[i]), k)
-	if state["g"] == "glacier":
-		_draw_glacier(k)
-	else:
-		_draw_ember(delta)
+	_since += delta
+	news_age += delta
+	level_age += delta
+	if _wave >= 0.0:
+		_wave = _wave + delta * 90.0 if _wave < 260.0 else -1.0
+	var ahead := minf(_since, 0.1)                         # a late state: wait for it, don't run on
+	var p: Array = state["p"]
+	var k := 1.0 - exp(-CATCH_UP * delta)
+	_z = lerpf(_z + float(p[2]) * delta, float(p[0]) + float(p[2]) * ahead, k)
+	_x = lerpf(_x + float(p[3]) * delta, float(p[1]) + float(p[3]) * ahead, k)
+	var pts := int(state["pts"])
+	shown_points = pts if absi(pts - shown_points) < 9000 else shown_points + int((pts - shown_points) * minf(delta * 5.0, 1.0))
+	var t := float(state["t"]) + ahead
+	var at := Vector3(_x, 1.0, -_z)
+	for m in _materials.values():
+		m.set_shader_parameter("t", t)
+	for i in _memory.size():                               # a level loaded lights its tower
+		var on := 1.0 if i < int(state["l"]) else (float(state["k"]) * 0.25 if i == int(state["l"]) else 0.0)
+		if i == int(state["l"]) - 1:
+			on += maxf(0.0, 1.0 - level_age) * 1.5
+		_memory[i].set_shader_parameter("on", on)
+		_memory[i].set_shader_parameter("t", t)
+	for i in City.LAYERS.size():
+		if _materials.has("city%d" % i):
+			_materials["city%d" % i].set_shader_parameter("life", 0.55 + int(state["l"]) * 0.13)
+	for n in ["floor", "wall"]:
+		_materials[n].set_shader_parameter("ball", at)
+		_materials[n].set_shader_parameter("wave", _wave)
+	_materials["wall"].set_shader_parameter("level", float(state["l"]))
+	var safe := float(state["sf"])
+	var whole := float(state["ls"]) <= 0.0 and int(state["n"]) > 0
+	_ball.visible = whole and (safe <= 0.0 or fmod(safe, 0.2) < 0.13)
+	_ball_mirror.visible = _ball.visible
+	_ball.position = at
+	_ball_mirror.position = Vector3(_x, -1.0, -_z)
+	_floor.position.z = -_z
+	for w in _walls:
+		w.position.z = -_z
+	_move_camera(at, delta)
+	_draw_data(t)
+	_draw_trail(whole)
+	_draw_shards(delta)
+	_hud.queue_redraw()
 
 
-# ------------------------------------------------------------------ GLACIER
-
-func _draw_glacier(k: float) -> void:
-	for i in 2:
-		var g := _gliders[i]
-		var turn := clampf(float(_target[i * 3 + 2]) - float(_shown[i * 3 + 2]), -0.3, 0.3)
-		g.position = Vector3(_shown[i * 3], 0.75, _shown[i * 3 + 1])
-		g.rotation = Vector3(0, -float(_shown[i * 3 + 2]), -turn * 2.5)
-	var h := float(_shown[2])
-	var ahead := Vector3(sin(h), 0, -cos(h))
-	var at := _gliders[0].position
-	_cam.fov = 38.0
-	_cam.position = at - ahead * 11.0 + Vector3(0, 5.6, 0)
-	_cam.look_at(at + ahead * 9.0 + Vector3(0, 0.6, 0))
-
-
-func _add_ridge(k: int) -> void:
-	var i: int = _ridge_at[k]
-	_ridge_at[k] = (i + 1) % RIDGE_POINTS
-	var h := float(_target[k * 3 + 2])
-	var lean := sin(i * 2.4) * 0.35                        # crystals, not a wall
-	var tall := 1.1 + 0.55 * absf(sin(i * 1.7))
-	var b := Basis(Vector3.UP, -h + lean) * Basis(Vector3.FORWARD, lean * 0.7)
-	_ridges[k].set_instance_transform(i, Transform3D(b.scaled_local(Vector3(0.5, tall, 0.62)),
-			Vector3(_target[k * 3], tall * 0.5, _target[k * 3 + 1])))
-
-
-func _clear_ridges() -> void:
-	for m in _ridges:
-		for i in RIDGE_POINTS:
-			m.set_instance_transform(i, Transform3D(Basis().scaled(Vector3.ONE * 0.001), Vector3(0, -20, 0)))
-	_ridge_at = [0, 0]
+func _move_camera(at: Vector3, delta: float) -> void:
+	var pt := phase_time()
+	_cam_x = lerpf(_cam_x, _x * 0.86, 1.0 - exp(-5.2 * delta))
+	_roll = lerpf(_roll, -float(state["p"][3]) * 0.0042, 1.0 - exp(-3.8 * delta))
+	var pos := Vector3(_cam_x + 3.6, 5.6, at.z + 14.5)
+	var look := Vector3(lerpf(_cam_x, _x, 0.25) - 1.0, 2.9, at.z - 14.0)
+	if state["ph"] == "dive":                              # the player goes into the ball
+		var k := clampf(pt / 2.75, 0, 1)
+		var a := lerpf(0.95, 0.0, smoothstep(0, 1, k))
+		pos = at + Vector3(sin(a), 0.16 * (1 - k), cos(a)) * lerpf(4.6, 1.03, k * k * k)
+		look = at + Vector3(0, 0.15 * (1 - k), 0)
+	elif state["ph"] == "show" and pt < 1.3:               # and comes out behind it
+		var k := smoothstep(0, 1.3, pt)
+		pos = (at + Vector3(0, 0.2, 1.1)).lerp(pos, k)
+		look = (at + Vector3(0, 0.5, -14)).lerp(look, k)
+	elif state["ph"] == "end":
+		var k := smoothstep(0, 3.0, pt)
+		pos.y += k * 3.0
+		look.y += k * 5.0
+	_cam.position = pos
+	_cam.look_at(look)
+	_cam.rotate_object_local(Vector3.FORWARD, -_roll)
+	_sky.position = pos
+	_skyline.position = Vector3(pos.x * 0.94, 0, at.z)
 
 
-func _build_glacier() -> Node3D:
-	var world := Node3D.new()
-	var ice := CylinderMesh.new()
-	ice.top_radius = 34.0
-	ice.bottom_radius = 34.0
-	ice.height = 0.4
-	ice.radial_segments = 48
-	_mesh(world, ice, _mat(Color("#2f7f92"), 0.12), Vector3(0, -0.2, 0))
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 5
-	var crack := BoxMesh.new()
-	crack.size = Vector3(1, 0.02, 0.09)
-	var cracks := _many(world, crack, _mat(Color("#a8ecf0"), 0.5), 90)
-	for i in 90:                                           # cracks in every direction give the speed
-		var a := rng.randf() * TAU
-		var r := sqrt(rng.randf()) * 31.0
-		cracks.set_instance_transform(i, Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled_local(
-				Vector3(rng.randf_range(1.5, 5.0), 1, 1)), Vector3(cos(a) * r, 0.02, sin(a) * r)))
-	var rock := PrismMesh.new()
-	rock.size = Vector3(5.5, 5.0, 3.0)
-	var rocks := _many(world, rock, _mat(Color("#d7f3f5"), 0.18), 44)
-	for i in 44:
-		var a := TAU * i / 44.0
-		rocks.set_instance_transform(i, Transform3D(Basis(Vector3.UP, -a + PI / 2).scaled_local(
-				Vector3(1, rng.randf_range(0.5, 1.5), 1)), Vector3(cos(a) * 36.5, 1.6, sin(a) * 36.5)))
-	for k in 2:
-		var colour := PLAYER if k == 0 else RIVAL
-		var shard := PrismMesh.new()
-		shard.size = Vector3.ONE
-		_ridges.append(_many(world, shard, _mat(colour, 0.75), RIDGE_POINTS))
-		_gliders.append(_glider(colour))
-		world.add_child(_gliders[k])
-	return world
+func _place(mm: MultiMesh, i: int, at: Vector3, size: float, custom: Color) -> void:
+	mm.set_instance_transform(i, Transform3D(Basis.from_scale(Vector3.ONE * size), at))
+	mm.set_instance_custom_data(i, custom)
 
 
-## A ray-shaped wing with a tail, flying nose first toward -z.
-func _glider(colour: Color) -> Node3D:
-	var g := Node3D.new()
-	var wing := SurfaceTool.new()
-	wing.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var nose := Vector3(0, 0, -1.9)
-	var back := Vector3(0, 0.1, 1.0)
-	var top := Vector3(0, 0.65, -0.1)
-	var tips := [Vector3(-2.0, 0.25, 0.7), Vector3(2.0, 0.25, 0.7)]
-	for t in [[nose, top, tips[0]], [nose, tips[1], top], [top, back, tips[0]], [top, tips[1], back],
-			[nose, tips[0], back], [nose, back, tips[1]]]:
-		for v in t:
-			wing.add_vertex(v)
-	wing.generate_normals()
-	var m := _mat(colour, 0.35)
-	m.cull_mode = BaseMaterial3D.CULL_DISABLED
-	_mesh(g, wing.commit(), m, Vector3.ZERO)
-	var tail := BoxMesh.new()
-	tail.size = Vector3(0.12, 0.12, 1.8)
-	_mesh(g, tail, _mat(Color.WHITE, 0.9), Vector3(0, 0.15, 1.7))
-	return g
+func _draw_data(t: float) -> void:
+	while not _blocks.is_empty() and _blocks[0][Z] < _z - 20:
+		_blocks.pop_front()
+	while not _lights.is_empty() and _lights[0][0] < _z - 14:
+		_lights.pop_front()
+	var cubes := 0
+	var spheres := 0
+	var marks := 0
+	for i in range(_blocks.size() - 1, -1, -1):            # far to near: the glass is drawn in order
+		var b: Array = _blocks[i]
+		if b[Z] > _z + FAR or b[Z] < _z - 14:
+			continue
+		var at := Vector3(b[X] + b[SLIDE] * sin(t * SLIDE_RATE + b[SEED] * TAU), b[Y] + 0.18 * sin(t * 1.3 + b[SEED] * TAU), -b[Z])
+		var custom := Color(b[SIZE], b[SIZE], b[SIZE], b[SEED])
+		if b[ROUND]:
+			if spheres < _spheres[0].instance_count:
+				for mm in _spheres:
+					_place(mm, spheres, at, b[SIZE], custom)
+				spheres += 1
+		elif cubes < _cubes[0].instance_count:
+			for mm in _cubes:
+				_place(mm, cubes, at, b[SIZE], custom)
+			cubes += 1
+		if not b[HIGH] and b[Z] < _z + 120 and marks < _marks.instance_count:      # what it bars, on the floor
+			_place(_marks, marks, Vector3(at.x, 0.03, at.z), b[SIZE] * 1.25, Color(0, 0, 0, clampf((_z + 120 - b[Z]) / 50, 0, 1)))
+			marks += 1
+	for mm in _cubes:
+		mm.visible_instance_count = cubes
+	for mm in _spheres:
+		mm.visible_instance_count = spheres
+	_marks.visible_instance_count = marks
+	var n := 0
+	for l in _lights:
+		if n > _glows.instance_count - 20:
+			break
+		var beat := 0.5 + 0.5 * sin(t * 7.0 - l[0] * 0.16)
+		var near := clampf((_z + 220 - l[0]) / 60, 0, 1)
+		n = _glow(n, Vector3(l[1], 0.95, -l[0]), 1.35 + 0.75 * beat, AMBER, (0.75 + 0.6 * beat) * near)
+		n = _glow(n, Vector3(l[1], -0.95, -l[0]), 1.5, AMBER, 0.35 * near)
+	for i in range(_pops.size() - 1, -1, -1):
+		_pops[i] += get_process_delta_time()
+		if _pops[i] > 0.35:
+			_pops.remove_at(i)
+		elif n < _glows.instance_count - 2:
+			n = _glow(n, Vector3(_x, 1.0, -_z), 1.5 + _pops[i] * 14, AMBER.lerp(Color.WHITE, 0.3), 1.0 - _pops[i] / 0.35)
+	var lost := float(state["ls"])
+	if lost > 0.9:
+		n = _glow(n, Vector3(_x, 1.6, -_z + 3.2), 4 + (1.5 - lost) * 16, Color(0.5, 0.95, 1), (lost - 0.9) * 2.2)
+	_glows.visible_instance_count = n
 
 
-# ------------------------------------------------------------------ EMBER
-
-func _draw_ember(delta: float) -> void:
-	_shields[0].position.x = _shown[0]
-	_shields[1].position.x = _shown[1]
-	_ember.position = Vector3(_shown[2], 0.9, _shown[3])
-	_ember.rotate_x(delta * 7.0)
-	_ember.rotate_y(delta * 4.0)
-	_cam.fov = 30.0
-	_cam.position = Vector3(float(_shown[0]) * 0.25, 9.0, 31.0)
-	_cam.look_at(Vector3(float(_shown[0]) * 0.12, 0.4, 1.5))
+func _glow(i: int, at: Vector3, size: float, colour: Color, strength: float) -> int:
+	_place(_glows, i, at, size, Color(colour.r, colour.g, colour.b, strength))
+	return i + 1
 
 
-func _build_ember() -> Node3D:
-	var world := Node3D.new()
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 11
-	var floor_mesh := BoxMesh.new()
-	floor_mesh.size = Vector3(COURT.x * 2 + 1, 0.4, COURT.y * 2 + 10)
-	_mesh(world, floor_mesh, _mat(Color("#8a4a34"), 0.1), Vector3(0, -0.2, 0))
-	var stripe := BoxMesh.new()
-	stripe.size = Vector3(COURT.x * 2, 0.02, 0.12)
-	for i in 7:                                            # strata across the floor, for the depth
-		_mesh(world, stripe, _mat(Color("#d98a5a"), 0.25), Vector3(0, 0.02, (i - 3) * 4.6))
-	var block := BoxMesh.new()
-	block.size = Vector3(3.0, 1.0, 3.2)
-	var cliffs := _many(world, block, _mat(Color("#c2603c"), 0.12), 40)
-	for i in 40:
-		var side := -1.0 if i % 2 else 1.0
-		var tall := rng.randf_range(1.6, 4.2)
-		cliffs.set_instance_transform(i, Transform3D(Basis(Vector3.UP, rng.randf_range(-0.2, 0.2)).scaled_local(
-				Vector3(1, tall, 1)), Vector3(side * (COURT.x + 2.2), tall * 0.5 - 0.3, (i / 2 - 10) * 2.1)))
-	for k in 2:
-		var colour := PLAYER if k == 0 else Color("#4fe0c0")
-		var z := COURT.y if k == 0 else -COURT.y
-		var shield := Node3D.new()
-		shield.position = Vector3(0, 0, z)
-		for i in 5:                                        # five standing stones in a shallow arc
-			var stone := BoxMesh.new()
-			stone.size = Vector3(0.7, 1.5 - absf(i - 2) * 0.22, 0.5)
-			_mesh(shield, stone, _mat(colour, 0.6),
-					Vector3((i - 2) * 0.86, 0.8, absf(i - 2) * 0.2 * (1.0 if k == 0 else -1.0)))
-		world.add_child(shield)
-		_shields.append(shield)
-		for x in LANTERN_X:
-			var lamp := SphereMesh.new()
-			lamp.radius = 0.75
-			lamp.height = 1.9
-			lamp.radial_segments = 6
-			lamp.rings = 3
-			_lanterns.append(_mesh(world, lamp, _mat(colour, 2.2), Vector3(x, 1.0, z + (2.2 if k == 0 else -2.2))))
-	var core := BoxMesh.new()
-	core.size = Vector3.ONE * 1.0
-	_ember = Node3D.new()
-	_mesh(_ember, core, _mat(Color("#fff0a0"), 2.0), Vector3.ZERO)
-	_mesh(_ember, core, _mat(Color("#ff7a30"), 2.0), Vector3.ZERO).rotation = Vector3(0.8, 0.8, 0)
-	world.add_child(_ember)
-	return world
+func _draw_trail(whole: bool) -> void:
+	_trail_mesh.clear_surfaces()
+	if not whole or state["ph"] == "dive":
+		return
+	if _trail.is_empty() or _z - _trail[-1].y > 0.4:
+		_trail.append(Vector2(_x, _z))
+	while _trail[0].y < _z - 34:
+		_trail.pop_front()
+	if _trail.size() < 2:
+		return
+	for flat in [false, true]:                             # the standing ribbon, and its line on the floor
+		_trail_mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLE_STRIP)
+		for i in _trail.size() + 1:
+			var q := _trail[i] if i < _trail.size() else Vector2(_x, _z)
+			var a := pow(clampf(1.0 - (_z - q.y) / 30.0, 0, 1), 0.7) * (0.5 if flat else 1.0)
+			for h in [0.0, 1.0]:
+				_trail_mesh.surface_set_color(Color(1, 1, 1, a))
+				_trail_mesh.surface_set_uv(Vector2(0, 0.55 if flat else h))
+				_trail_mesh.surface_add_vertex(Vector3(q.x + (h * 0.44 - 0.22 if flat else 0.0), 0.02 if flat else 0.03 + h * 1.45, -q.y))
+		_trail_mesh.surface_end()
 
 
-# ------------------------------------------------------------------ words over the picture
+func _draw_shards(delta: float) -> void:
+	if float(state["ls"]) <= 0.05:
+		_shards.clear()
+	for i in _shards.size():
+		var s: Array = _shards[i]
+		s[1].y -= 26 * delta
+		s[0] += s[1] * delta
+		s[2] += 9 * delta
+		if s[0].y < 0.1:
+			s[0].y = 0.1
+			s[1].y *= -0.45
+		_shard_mesh.set_instance_transform(i, Transform3D(Basis(Vector3(1, 1, 0).normalized(), s[2]).scaled(Vector3.ONE * s[3]), s[0]))
+	_shard_mesh.visible_instance_count = _shards.size()
 
-func _hud() -> void:
-	var g: String = state["g"]
-	var intro: bool = state["ph"] == "intro"
-	var result: bool = state["ph"] == "result"
-	_labels["left"].text = "" if intro else "%d - %d" % [int(state["m"]), int(state["r"])]
-	_labels["right"].text = "" if intro or result else str(int(state["t"]))
-	_labels["title"].text = TITLES[g] if intro else ("" if not result else _points(int(state["pts"])))
-	_labels["line"].text = HELP[g] if intro else (("YOU WIN" if int(state["w"]) else "DUEL OVER") if result else "")
-	_labels["top"].text = GOAL[g] if intro else ""
 
-
-static func _points(n: int) -> String:
-	var s := str(n)
-	var i := s.length() - 3
-	while i > 0:
-		s = s.insert(i, ",")
-		i -= 3
-	return s
-
+# ------------------------------------------------------------------ building
 
 func _layout() -> void:
 	var win := Vector2(get_tree().root.size)
 	var k := maxf(minf(win.x / 128.0, win.y / 32.0), 1.0)
-	var size := Vector2i(roundi(128.0 * k), roundi(32.0 * k))
-	if _vp.size == size and _labels["title"].has_theme_font_size_override("font_size"):
-		return
-	_vp.size = size
-	# name: [x, y, width, letter size, alignment] in DMD dots
-	var boxes := {"left": [2, -1, 40, 9, 0], "right": [86, -1, 40, 9, 2], "top": [0, 0, 128, 7, 1],
-			"title": [0, 5, 128, 15, 1], "line": [0, 21, 128, 8, 1]}
-	for n in boxes:
-		var b: Array = boxes[n]
-		var l: Label = _labels[n]
-		l.position = Vector2(b[0], b[1]) * k
-		l.size = Vector2(b[2] * k, 0)
-		l.horizontal_alignment = b[4]
-		l.add_theme_font_size_override("font_size", roundi(b[3] * k))
-		l.add_theme_constant_override("outline_size", roundi(1.6 * k))
+	_vp.size = Vector2i(roundi(128.0 * k), roundi(32.0 * k))
+	_hud.size = _vp.size
 
-
-# ------------------------------------------------------------------ building
 
 func _build() -> void:
 	if _vp:
@@ -319,38 +363,50 @@ func _build() -> void:
 	_vp.name = "MiniGamePicture"
 	_vp.own_world_3d = true
 	_vp.gui_disable_input = true
+	_vp.msaa_3d = Viewport.MSAA_2X
 	_vp.render_target_update_mode = SubViewport.UPDATE_DISABLED
 	add_child(_vp)
-	_env = Environment.new()
-	_env.background_mode = Environment.BG_COLOR
-	_env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	_env.ambient_light_color = Color("#9db4d8")
-	_env.ambient_light_energy = 0.55
-	_env.fog_enabled = true
-	_env.fog_density = 0.009
-	var we := WorldEnvironment.new()
-	we.environment = _env
-	_vp.add_child(we)
-	var sun := DirectionalLight3D.new()
-	sun.rotation = Vector3(-0.9, 0.6, 0)
-	sun.light_energy = 1.1
-	_vp.add_child(sun)
+	_scene = Node3D.new()
+	_vp.add_child(_scene)
 	_cam = Camera3D.new()
-	_cam.keep_aspect = Camera3D.KEEP_HEIGHT
+	_cam.fov = 29.0
+	_cam.near = 0.05
+	_cam.far = 5000.0
 	_vp.add_child(_cam)
-	_worlds = {"glacier": _build_glacier(), "ember": _build_ember()}
-	for g in _worlds:
-		_worlds[g].visible = false
-		_vp.add_child(_worlds[g])
-	_clear_ridges()
-	for n in ["left", "right", "top", "title", "line"]:
-		var l := Label.new()
-		l.set_meta("dmd_text_hd", true)                   # its own colours, not the DMD text's (tools/dmd_mode.gd)
-		l.add_theme_font_override("font", load(FONT))
-		l.add_theme_color_override("font_color", Color("#fff4dc"))
-		l.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.85))
-		_vp.add_child(l)
-		_labels[n] = l
+	_hud = Hud.new()
+	_hud.games = self
+	_vp.add_child(_hud)
+	var mirror := Node3D.new()                             # what the floor reflects: the same things upside down, under it
+	mirror.scale = Vector3(1, -1, 1)
+	_scene.add_child(mirror)
+	_sky = _mesh(_scene, _ball_mesh(3000.0, 32, 24), _material("sky"))
+	var plane := PlaneMesh.new()
+	plane.size = Vector2(6000, 6000)
+	_floor = _mesh(_scene, plane, _material("floor"))
+	_ball = _mesh(_scene, _ball_mesh(1.0, 64, 40), _material("ball"))
+	_ball_mirror = _mesh(_scene, _ball.mesh, _ball.material_override)
+	_ball_mirror.scale = Vector3(1, -1, 1)
+	for side in [-1.0, 1.0]:
+		var wall := City.wall(side)
+		for parent in [_scene, mirror]:
+			_walls.append(_mesh(parent, wall, _material("wall")))
+	var cube := BoxMesh.new()
+	var sphere := _ball_mesh(0.5, 32, 18)
+	for spec in [[_scene, "data", "data"], [mirror, "data", "reflection"]]:
+		_cubes.append(_many(spec[0], cube, _material("data", spec[2]), 260))
+		var round_glass := _material("data", spec[2], spec[2] + "_round")
+		round_glass.set_shader_parameter("round_", true)
+		_spheres.append(_many(spec[0], sphere, round_glass, 200))
+	var tile := PlaneMesh.new()
+	tile.size = Vector2.ONE
+	_marks = _many(_scene, tile, _material("mark"), 200)
+	_mesh(_scene, _trail_mesh, _material("trail"))
+	var quad := QuadMesh.new()
+	quad.size = Vector2(2, 2)
+	_glows = _many(_scene, quad, _material("glow"), 200)
+	_shard_mesh = _many(_scene, PrismMesh.new(), _ball.material_override, 60)
+	_skyline = Node3D.new()
+	_scene.add_child(_skyline)
 	for n in SOUNDS:
 		var p := AudioStreamPlayer.new()
 		p.stream = load("res://mini_games/%s.wav" % n)
@@ -359,35 +415,98 @@ func _build() -> void:
 		_players[n] = p
 	_layout()
 	get_tree().root.size_changed.connect(_layout)
+	_build_rest()
 
 
-func _mat(colour: Color, glow: float) -> StandardMaterial3D:
-	var m := StandardMaterial3D.new()
-	m.albedo_color = colour
-	m.roughness = 0.6
-	m.emission_enabled = true
-	m.emission = colour
-	m.emission_energy_multiplier = glow
+## The sky and the city, a few towers per frame: the display keeps running at a ball start.
+func _build_rest() -> void:
+	await _bake_sky()
+	var city := City.new()
+	city.rng.seed = 77
+	for i in City.LAYERS.size():
+		var shape := City.Shape.new()
+		var towers: Array = city.layer_towers(City.LAYERS[i])
+		for n in towers.size():
+			city.callv("add_tower", [shape] + towers[n])
+			if n % 2:
+				await get_tree().process_frame
+		var m := _material("city", "", "city%d" % i)
+		m.set_shader_parameter("haze", City.LAYERS[i][1])
+		_mesh(_skyline, shape.mesh(), m)
+		await get_tree().process_frame
+	for tower in city.memory_towers():
+		var shape := City.Shape.new()
+		city.callv("add_tower", [shape] + tower)
+		var m := _material("city", "", "memory%d" % _memory.size())
+		m.set_shader_parameter("haze", 0.03)
+		_memory.append(m)
+		_mesh(_skyline, shape.mesh(), m)
+		await get_tree().process_frame
+	if state.is_empty():                                   # one picture now: the shaders are compiled before the first game
+		_vp.render_target_update_mode = SubViewport.UPDATE_ONCE
+		await RenderingServer.frame_post_draw
+	_done = true
+	built.emit()
+
+
+func _bake_sky() -> void:
+	var vp := SubViewport.new()
+	vp.size = Vector2i(2048, 512)
+	vp.disable_3d = true
+	vp.render_target_update_mode = SubViewport.UPDATE_ONCE
+	var rect := ColorRect.new()
+	rect.size = vp.size
+	rect.material = ShaderMaterial.new()
+	rect.material.shader = load("res://mini_games/bake_sky.gdshader")
+	vp.add_child(rect)
+	add_child(vp)
+	await RenderingServer.frame_post_draw
+	await RenderingServer.frame_post_draw
+	_sky_map = ImageTexture.create_from_image(vp.get_texture().get_image())
+	vp.queue_free()
+	for m in _materials.values():
+		m.set_shader_parameter("sky_map", _sky_map)
+
+## The material of mini_games/<shader>.gdshader, one per name.
+func _material(shader: String, layer := "", name_ := "") -> ShaderMaterial:
+	var key := name_ if name_ else (layer if layer else shader)
+	if not _materials.has(key):
+		var m := ShaderMaterial.new()
+		m.shader = load("res://mini_games/%s.gdshader" % shader)
+		m.render_priority = PRIORITY.get(layer if layer else shader, 0)
+		m.set_shader_parameter("sky_map", _sky_map)
+		_materials[key] = m
+	return _materials[key]
+
+
+func _ball_mesh(radius: float, segments: int, rings: int) -> SphereMesh:
+	var m := SphereMesh.new()
+	m.radius = radius
+	m.height = radius * 2
+	m.radial_segments = segments
+	m.rings = rings
 	return m
 
 
-func _mesh(parent: Node3D, mesh: Mesh, mat: Material, at: Vector3) -> MeshInstance3D:
+func _mesh(parent: Node3D, mesh: Mesh, material: Material) -> MeshInstance3D:
 	var i := MeshInstance3D.new()
 	i.mesh = mesh
-	i.material_override = mat
-	i.position = at
+	i.material_override = material
+	i.extra_cull_margin = 16000.0
 	parent.add_child(i)
 	return i
 
 
-func _many(parent: Node3D, mesh: Mesh, mat: Material, count: int) -> MultiMesh:
+func _many(parent: Node3D, mesh: Mesh, material: Material, count: int) -> MultiMesh:
 	var m := MultiMesh.new()
 	m.transform_format = MultiMesh.TRANSFORM_3D
+	m.use_custom_data = true
 	m.mesh = mesh
 	m.instance_count = count
-	m.custom_aabb = AABB(Vector3(-50, -5, -50), Vector3(100, 20, 100))
+	m.visible_instance_count = 0
+	m.custom_aabb = AABB(Vector3(-9000, -500, -9000), Vector3(18000, 1000, 18000))
 	var i := MultiMeshInstance3D.new()
 	i.multimesh = m
-	i.material_override = mat
+	i.material_override = material
 	parent.add_child(i)
 	return m
